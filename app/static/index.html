@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#f7f3ed" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#15131c" media="(prefers-color-scheme: dark)">
+    <title>{{PAGE_TITLE}}</title>
+    <link rel="icon" type="image/x-icon" href="/static/images/favicon.ico?v={{APP_VERSION}}">
+    <link rel="stylesheet" href="/static/style.css?v={{APP_VERSION}}">
+    <!-- Motiv se nastaví před vykreslením, jinak by stránka bliknula (externí soubor kvůli CSP) -->
+    <script src="/static/theme-init.js?v={{APP_VERSION}}"></script>
+</head>
+<body class="{{BODY_CLASS}}">
+    <div class="container">
+        <header class="app-header">
+            <h1 id="main-title" class="main-title" title="Klikni pro obnovení stránky">{{APP_NAME}}</h1>
+            <div class="header-tools">
+                <button id="rules-btn" class="icon-btn" type="button" title="Jak hrát" aria-label="Jak hrát">❓</button>
+                <button id="sound-btn" class="icon-btn" type="button" title="Vypnout zvuk" aria-label="Zvuk" aria-pressed="true">🔊</button>
+            </div>
+        </header>
+
+        <main>
+            <!-- Přihlášení -->
+            <div id="login-screen" class="screen">
+                <div class="box login-box">
+                    <h2 class="user-only">Přihlášení</h2>
+                    <h2 class="admin-only">Super Power – přihlášení</h2>
+                    <input type="text" id="player-name" placeholder="Zadej své jméno" maxlength="20" autocomplete="nickname" aria-label="Jméno">
+                    <input type="password" id="player-password" class="admin-only" placeholder="Zadej heslo" maxlength="50" autocomplete="current-password" aria-label="Heslo">
+                    <button id="join-btn" class="btn-primary">Přihlásit</button>
+                    <div id="login-error" class="error-message" role="alert"></div>
+                    <p id="invite-hint" class="invite-hint hidden">Máš pozvánku do místnosti – po přihlášení tě tam pustíme.</p>
+                    <div class="login-links">
+                        <a class="user-only" href="/super_power">🔐 Super Power</a>
+                        <a class="admin-only" href="/">&larr; Normální přihlášení</a>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Seznam místností -->
+            <div id="lobby-browser-screen" class="screen hidden">
+                <div class="box lobby-browser-box">
+                    <h2>Herní místnosti</h2>
+                    <div id="lobbies-list" class="lobbies-list"></div>
+                    <div class="create-lobby-form">
+                        <input type="text" id="new-lobby-name" placeholder="Název nové místnosti" maxlength="30" aria-label="Název nové místnosti">
+                        <button id="create-lobby-btn" class="btn-primary">Vytvořit místnost</button>
+                    </div>
+                    <button id="logout-btn" class="btn-secondary">Odhlásit se</button>
+                </div>
+            </div>
+
+            <!-- Místnost -->
+            <div id="lobby-screen" class="screen hidden">
+                <div class="box lobby-box">
+                    <h2 id="room-title">Místnost</h2>
+                    <div id="players-list" class="players-list"></div>
+                    <div id="spectators-line" class="spectators-line hidden"></div>
+
+                    <details id="room-settings" class="room-settings" open>
+                        <summary>Pravidla místnosti</summary>
+                        <div class="settings-grid">
+                            <label class="setting">Zaútoč
+                                <select data-setting="attack_mode">
+                                    <option value="plus1">o tah víc, než měl útočník</option>
+                                    <option value="official">2 tahy, při řetězení +2</option>
+                                    <option value="classic">vždy 2 tahy</option>
+                                </select>
+                            </label>
+                            <label class="setting">Čas na tah
+                                <select data-setting="turn_seconds">
+                                    <option value="0">bez limitu</option>
+                                    <option value="30">30 s</option>
+                                    <option value="60">1 minuta</option>
+                                    <option value="90">1,5 minuty</option>
+                                    <option value="120">2 minuty</option>
+                                </select>
+                            </label>
+                            <label class="setting check"><input type="checkbox" data-setting="cat_cards"> Kočičí karty a kombinace</label>
+                            <label class="setting check"><input type="checkbox" data-setting="include_reverse"> Karta Změna směru</label>
+                            <label class="setting check"><input type="checkbox" data-setting="hard_mode"> Těžší hra (koťátek jako hráčů)</label>
+                        </div>
+                        <p id="settings-note" class="settings-note"></p>
+                    </details>
+
+                    <div class="room-actions">
+                        <button id="ready-btn" class="btn-primary">Připraven</button>
+                        <button id="invite-btn" class="btn-secondary">🔗 Pozvat – zkopírovat odkaz</button>
+                        <button id="leave-btn" class="btn-secondary">Opustit místnost</button>
+                    </div>
+                    <div id="lobby-status" class="status-message" role="status"></div>
+                </div>
+            </div>
+
+            <!-- Hra -->
+            <div id="game-screen" class="screen hidden">
+                <div class="game-container">
+                    <div id="turn-banner" class="turn-banner hidden" role="status" aria-live="polite"></div>
+                    <div id="pending-banner" class="pending-banner hidden" role="status" aria-live="polite">
+                        <div id="pending-text" class="pending-text"></div>
+                        <div class="countdown"><div id="pending-bar" class="countdown-bar"></div></div>
+                    </div>
+
+                    <div class="deck-players-row">
+                        <div class="box table-box">
+                            <div class="piles">
+                                <div class="pile draw-pile" title="Dobírací balíček">
+                                    <div class="pile-label">Balíček</div>
+                                    <div id="deck-size" class="deck-size">-</div>
+                                </div>
+                                <div class="pile discard-pile" title="Odhazovací balíček – naposledy zahraná karta">
+                                    <div class="pile-label">Odhozeno</div>
+                                    <div id="discard-top" class="discard-top empty">–</div>
+                                    <div id="discard-size" class="discard-size"></div>
+                                </div>
+                            </div>
+                            <div id="kittens-info" class="kittens-info"></div>
+                            <div id="direction-indicator" class="direction-indicator"></div>
+                            <div id="turn-timer" class="turn-timer hidden"></div>
+                        </div>
+                        <div id="players-container" class="players-container"></div>
+                        <div class="box messages-box">
+                            <div class="messages-head">
+                                <h3>Průběh hry</h3>
+                                <button id="history-btn" class="link-btn" type="button">Celá historie</button>
+                            </div>
+                            <div id="game-messages" class="messages" aria-live="polite"></div>
+                        </div>
+                    </div>
+
+                    <div class="box actions-box">
+                        <button id="draw-card-btn" class="btn-primary">Líznout kartu</button>
+                        <button id="combo-btn" class="btn-secondary" aria-pressed="false" title="Vyber 2 nebo 3 stejné karty, nebo 5 různých">🃏 Kombinace</button>
+                        <button id="play-combo-btn" class="btn-primary hidden">Zahrát kombinaci</button>
+                        <button id="restart-game-btn" class="btn-primary hidden">Začít novou hru</button>
+                        <button id="leave-room-btn" class="btn-secondary hidden">Zpět do místností</button>
+                    </div>
+
+                    <div class="box super-power-box admin-only hidden">
+                        <h3>Super Power – administrace</h3>
+                        <div class="super-power-actions">
+                            <button id="view-deck-btn" class="btn-secondary">Zobrazit balíček</button>
+                            <button id="end-game-btn" class="btn-secondary">Ukončit hru</button>
+                        </div>
+                    </div>
+
+                    <div class="box hand-box">
+                        <h3 id="hand-title">Tvoje karty</h3>
+                        <p id="spectator-note" class="spectator-note hidden">👀 Sleduješ hru jako divák. Do další hry si přisedneš, pokud bude místo.</p>
+                        <div id="my-hand" class="hand" role="list"></div>
+                    </div>
+                </div>
+            </div>
+        </main>
+
+        <footer class="footer">
+            <div class="footer-inner">
+                <p>{{APP_NAME}} · verze {{APP_VERSION}}</p>
+                <div class="theme-switch" role="group" aria-label="Motiv stránky">
+                    <button type="button" class="theme-option" data-theme-option="auto" title="Podle systému">🖥️<span>Systém</span></button>
+                    <button type="button" class="theme-option" data-theme-option="light" title="Světlý režim">☀️<span>Světlý</span></button>
+                    <button type="button" class="theme-option" data-theme-option="dark" title="Tmavý režim">🌙<span>Tmavý</span></button>
+                </div>
+            </div>
+        </footer>
+    </div>
+
+    <!-- Pohlédni do budoucnosti -->
+    <div id="see-future-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="see-future-title">
+        <div class="modal-content">
+            <h3 id="see-future-title">Pohlédni do budoucnosti</h3>
+            <p class="modal-hint">Vrchní karty balíčku – zleva ta, která přijde na řadu první.</p>
+            <div id="modal-cards" class="modal-cards"></div>
+            <button id="close-modal-btn" class="btn-primary">Zavřít</button>
+        </div>
+    </div>
+
+    <!-- Výběr cíle (Tohle si vezmu, kombinace) -->
+    <div id="target-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="target-title">
+        <div class="modal-content">
+            <h3 id="target-title">Vyber hráče</h3>
+            <label id="named-type-row" class="named-type-row hidden">Jakou kartu chceš?
+                <select id="named-type-select"></select>
+            </label>
+            <div id="target-players-list" class="favor-players-list"></div>
+            <button id="cancel-target-btn" class="btn-secondary">Zrušit</button>
+        </div>
+    </div>
+
+    <!-- Volba hráče (dát kartu, vrátit koťátko, vzít z odhazovacího balíčku) -->
+    <div id="choice-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="choice-title">
+        <div class="modal-content">
+            <h3 id="choice-title"></h3>
+            <p id="choice-hint" class="modal-hint"></p>
+            <div class="countdown"><div id="choice-bar" class="countdown-bar"></div></div>
+            <div id="choice-body" class="choice-body"></div>
+        </div>
+    </div>
+
+    <!-- Historie -->
+    <div id="history-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="history-title">
+        <div class="modal-content modal-wide">
+            <h3 id="history-title">Celá historie hry</h3>
+            <div id="history-list" class="history-list"></div>
+            <button id="close-history-btn" class="btn-primary">Zavřít</button>
+        </div>
+    </div>
+
+    <!-- Jak hrát -->
+    <div id="rules-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="rules-title">
+        <div class="modal-content modal-wide rules">
+            <h3 id="rules-title">Jak hrát</h3>
+            <p><strong>Cíl:</strong> nevybuchnout. Vyhrává poslední hráč, který přežije.</p>
+            <p><strong>Tah:</strong> zahraj libovolně karet (nebo žádnou) a tah ukonči líznutím karty. Lízneš-li Výbušné koťátko a nemáš Zneškodni, vypadáváš.</p>
+            <p><strong>Nené:</strong> každá zahraná karta chvíli čeká (ukazuje to odpočet). Během něj ji kdokoliv může zrušit kartou Nené – a na Nené se dá odpovědět dalším Nené.</p>
+            <p><strong>Časový limit:</strong> pokud to pravidla místnosti zapínají, po vypršení času se za hráče lízne automaticky. Odpojenému hráči se lízne po krátké době.</p>
+            <h4>Karty</h4>
+            <ul>
+                <li><strong>💣 Výbušné koťátko</strong> – bez Zneškodni vypadáváš.</li>
+                <li><strong>🧯 Zneškodni</strong> – zachrání tě; koťátko pak tajně vrátíš do balíčku, kam chceš.</li>
+                <li><strong>⏭️ Přeskoč</strong> – ukončíš jeden tah bez lízání.</li>
+                <li><strong>⚔️ Zaútoč</strong> – ukončíš tah bez lízání, další hráč hraje víc tahů (kolik, určují pravidla místnosti).</li>
+                <li><strong>🔀 Zamíchej</strong> – zamíchá balíček.</li>
+                <li><strong>🔮 Pohlédni do budoucnosti</strong> – uvidíš 3 vrchní karty.</li>
+                <li><strong>🤲 Tohle si vezmu</strong> – vybraný hráč ti dá kartu, kterou si sám vybere.</li>
+                <li><strong>🔄 Změna směru</strong> – otočí směr hry a ukončí tah.</li>
+                <li><strong>🙅 Nené</strong> – zruší právě zahranou akci.</li>
+                <li><strong>🐯 😺 🐈‍⬛ 🐾 😼 Kočičí karty</strong> – samy nic nedělají, slouží do kombinací.</li>
+            </ul>
+            <h4>Kombinace (tlačítko 🃏 Kombinace)</h4>
+            <ul>
+                <li><strong>2 stejné karty</strong> – vezmeš náhodnou kartu vybranému hráči.</li>
+                <li><strong>3 stejné karty</strong> – řekneš si o konkrétní kartu; když ji hráč má, musí ti ji dát.</li>
+                <li><strong>5 různých karet</strong> – vezmeš si libovolnou kartu z odhazovacího balíčku.</li>
+            </ul>
+            <button id="close-rules-btn" class="btn-primary">Rozumím</button>
+        </div>
+    </div>
+
+    <!-- Admin: celý balíček -->
+    <div id="view-deck-modal" class="modal admin-only" role="dialog" aria-modal="true" aria-labelledby="deck-title">
+        <div class="modal-content modal-wide">
+            <h3 id="deck-title">Dobírací balíček – všechny karty (shora)</h3>
+            <div id="deck-cards" class="modal-cards"></div>
+            <button id="close-deck-modal-btn" class="btn-primary">Zavřít</button>
+        </div>
+    </div>
+
+    <div id="explosion-overlay" class="explosion-overlay"></div>
+
+    <script src="/static/app.js?v={{APP_VERSION}}"></script>
+    {{ADMIN_SCRIPT}}
+</body>
+</html>

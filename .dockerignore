@@ -1,0 +1,24 @@
+# Do image patří jen main.py, app/, static/ a requirements.txt (viz Dockerfile)
+.git
+.github
+.gitignore
+.dockerignore
+.env
+.env.*
+!.env.example
+.venv
+venv/
+env/
+__pycache__
+*.py[cod]
+.pytest_cache
+_docs/
+_backup/
+.cursor/
+.claude/
+tests/
+images/
+*.md
+generate_sounds.py
+requirements-dev.txt
+pytest.ini

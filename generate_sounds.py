@@ -144,7 +144,7 @@ if __name__ == '__main__':
     # Nastavíme seed pro konzistentní výsledky
     random.seed(42)
     
-    sounds_dir = 'static/sounds'
+    sounds_dir = 'app/static/sounds'
     os.makedirs(sounds_dir, exist_ok=True)
     
     print('Generuji zvukové soubory...')
@@ -171,8 +171,8 @@ if __name__ == '__main__':
     
     print('\nZvukové soubory byly vytvořeny ve formátu WAV.')
     print('Pro produkci je doporučeno převést je na MP3 pomocí ffmpeg:')
-    print('  ffmpeg -i static/sounds/exploding_kitten.wav static/sounds/exploding_kitten.mp3')
-    print('  ffmpeg -i static/sounds/game_end.wav static/sounds/game_end.mp3')
-    print('  ffmpeg -i static/sounds/defused.wav static/sounds/defused.mp3')
-    print('  ffmpeg -i static/sounds/game_start.wav static/sounds/game_start.mp3')
+    print('  ffmpeg -i app/static/sounds/exploding_kitten.wav app/static/sounds/exploding_kitten.mp3')
+    print('  ffmpeg -i app/static/sounds/game_end.wav app/static/sounds/game_end.mp3')
+    print('  ffmpeg -i app/static/sounds/defused.wav app/static/sounds/defused.mp3')
+    print('  ffmpeg -i app/static/sounds/game_start.wav app/static/sounds/game_start.mp3')
 

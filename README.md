@@ -10,22 +10,34 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 
 ## ✨ Funkce
 
-- ✅ Multi-lobby systém - více herních místností současně (výchozí max 10)
-- ✅ Přihlášení hráčů do místnosti (2-5 hráčů)
-- ✅ Ready mechanika - hra začne automaticky, když jsou všichni připraveni
-- ✅ Realtime herní komunikace přes WebSocket
-- ✅ Všechny základní karty (Zneškodni, Přeskoč, Zaútoč, Zamíchej, Pohledni do budoucnosti, Tohle si vezmu, Nené, Změna směru)
-- ✅ Automatické spuštění hry při připravenosti všech hráčů
-- ✅ Automatický úklid prázdných a neaktivních místností
-- ✅ Reconnect pomocí tokenu - při výpadku spojení během hry zůstává hráč ve hře po dobu grace period (výchozí 120 s) a po obnovení spojení se vrátí přímo do rozehrané partie
-- ✅ Blokování nových hráčů během probíhající hry (reconnect stále funguje)
-- ✅ Admin režim "Super Power" (`/super_power`) - zobrazení balíčku, odebrání hráče, ukončení hry, smazání místnosti
-- ✅ Responzivní design pro mobilní zařízení (iPhone, Android)
-- ✅ Touch-friendly ovládání
-- ✅ Chat s časem hraní a barevnými zprávami
-- ✅ Zvukové efekty
-- ✅ Karty seřazené podle typu v ruce hráče
-- ✅ Zobrazení počtu tahů u jména hráče
+**Hra**
+- ✅ 2–5 hráčů, více herních místností současně (výchozí max 10)
+- ✅ Všechny akční karty (Zneškodni, Přeskoč, Zaútoč, Zamíchej, Pohlédni do budoucnosti, Tohle si vezmu, Nené, Změna směru) a kočičí karty
+- ✅ **Kombinace karet** – 2 stejné (náhodná karta od hráče), 3 stejné (vyžádání konkrétní karty), 5 různých (karta z odhazovacího balíčku)
+- ✅ **Okno pro Nené** – každá zahraná karta chvíli čeká s odpočtem; kdokoliv ji může zrušit, na Nené jde odpovědět dalším Nené
+- ✅ **Zneškodni s výběrem pozice** – hráč tajně zvolí, kam koťátko vrátí
+- ✅ **Tohle si vezmu** – kartu vybírá ten, kdo ji dává
+- ✅ **Časový limit tahu** (volitelný) – po vypršení se za hráče lízne automaticky; odpojenému hráči už po krátké době, hra se nezasekne
+- ✅ **Pravidla místnosti** – řetězení Zaútoč, časový limit, kočičí karty, Změna směru, těžší hra (koťátek jako hráčů)
+- ✅ Náhodně vylosovaný začínající hráč
+- ✅ **Diváci** – do rozehrané hry se dá připojit jako divák; po skončení si divák přisedne, pokud je místo
+
+**Rozhraní**
+- ✅ Výrazné upozornění „Jsi na tahu!“ se zvukem, vibrací a blikajícím titulkem záložky
+- ✅ Stůl s dobíracím a odhazovacím balíčkem (naposledy zahraná karta), počtem koťátek a šancí na výbuch
+- ✅ Průběh hry s posledními tahy a celou historií
+- ✅ Pozvánka odkazem přímo do místnosti
+- ✅ Okno „Jak hrát“ s pravidly a popisem karet
+- ✅ Světlý / tmavý režim (podle systému nebo ručně), vypnutí zvuku
+- ✅ Přístupnost: ovládání karet klávesnicí, zoom stránky, hlášení změn pro čtečky
+- ✅ Responzivní design pro mobil i desktop, ovládání dotykem
+
+**Provoz a bezpečnost**
+- ✅ Reconnect pomocí tokenu – po výpadku spojení se hráč vrátí do rozehrané hry (grace period 120 s)
+- ✅ Admin režim „Super Power“ (`/super_power`) – balíček, odebrání hráče, ukončení hry, smazání místnosti (jen s nastaveným `ADMIN_PASSWORD`, ochrana proti hádání hesla)
+- ✅ Tajné informace (karty z Pohlédni do budoucnosti, předané karty, pozice vráceného koťátka, pořadí balíčku) dostává jen hráč, kterému patří
+- ✅ Limity spojení, zpráv, registrací a místností na IP, Content-Security-Policy
+- ✅ Automatické testy (pytest) spouštěné v CI před každým buildem
 
 ## 📖 Použití
 
@@ -42,30 +54,48 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 
 ### Herní pravidla
 
+#### Průběh tahu
+
+Na tahu zahraješ libovolně karet (nebo žádnou) a tah ukončíš **líznutím karty**. Každá zahraná karta nebo kombinace nejdřív čeká v **okně pro Nené** (výchozí 4 s, odpočet je vidět u všech). Až okno uplyne, akce se provede – nebo ne, pokud ji někdo zrušil.
+
 #### Karty
 
-- **Výbušné koťátko**: Pokud si ho lízneš a nemáš Zneškodni, okamžitě končíš (vypadáváš ze hry). Výbušné koťátko se do balíčku už nevrací.
-- **Zneškodni**: Zabrání výbuchu Výbušného koťátka. Zneškodni se odebere z ruky a Výbušné koťátko se vloží zpět do balíčku **na náhodnou pozici**
-- **Přeskoč**: Okamžitě ukončíš svůj tah bez lízání
-- **Zaútoč**: Tvůj tah končí a další hráč dostane **o 1 tah víc, než kolik jsi měl odehrát ty**. Efekt se řetězí kumulativně: pokud napadený hráč zahraje další Zaútoč, předává dál 3 tahy, další 4 atd. (záměrná odchylka od oficiálních pravidel)
-- **Změna směru**: Změní směr tahu (dopředu ↔ dozadu) a ukončí tvůj tah
-- **Zamíchej**: Zamíchá dobírací balíček (globálně)
-- **Pohlédni do budoucnosti**: Podívej se na několik vrchních karet balíčku (výbušná koťátka se zobrazí jako "Výbušné koťátko"; při líznutí se zpracují normálně)
-- **Tohle si vezmu**: Vezmeš si náhodnou kartu od jiného hráče (**nikdy ne Výbušné koťátko**)
-- **Nené**: Zruší akci jiné karty (first click wins). Okno pro zrušení se zavírá líznutím další karty. Lze hrát i Nené na Nené (obnovení akce)
+- **Výbušné koťátko**: Pokud si ho lízneš a nemáš Zneškodni, vypadáváš ze hry. Vybuchlé koťátko se do balíčku nevrací.
+- **Zneškodni**: Zachrání tě – použije se automaticky. Koťátko pak **tajně vrátíš do balíčku na místo, které si vybereš** (nestihneš-li to, vloží se náhodně). Pak tvůj tah končí.
+- **Přeskoč**: Ukončíš jeden tah bez lízání.
+- **Zaútoč**: Ukončíš tah bez lízání a další hráč musí odehrát víc tahů. Kolik, určují pravidla místnosti:
+  - *o tah víc, než měl útočník* (výchozí) – řetězí se 2, 3, 4…
+  - *2 tahy, při řetězení +2* – napadený, který zaútočí dál, předá zbývající tahy + 2
+  - *vždy 2 tahy* – nic se nesčítá
+- **Změna směru**: Otočí směr hry a ukončí tvůj tah (lze v pravidlech vypnout).
+- **Zamíchej**: Zamíchá dobírací balíček.
+- **Pohlédni do budoucnosti**: Uvidíš 3 vrchní karty balíčku (vidíš je jen ty).
+- **Tohle si vezmu**: Vybraný hráč ti dá jednu kartu – **sám si vybere kterou** (nestihne-li to, vybere se náhodně).
+- **Nené**: Zruší akci, která právě čeká v okně pro Nené. Na Nené jde odpovědět dalším Nené (sudý počet = akce platí).
+- **Kočičí karty** (Mourek, Micka, Šmudla, Packa, Fousek): samy nic nedělají, slouží do kombinací (lze v pravidlech vypnout).
 
-#### Známá omezení oproti oficiálním pravidlům
+#### Kombinace
 
-- **Kombinace karet** (2× stejná = náhodná karta od hráče, 3× stejná = vyžádání konkrétní karty, 5 různých = karta z odhazovacího balíčku) **nejsou implementované**
-- **Tohle si vezmu** bere náhodnou kartu; podle oficiálních pravidel si cílový hráč vybírá, kterou kartu dá (záměrné zjednodušení)
-- **Zaútoč** se řetězí kumulativně (viz výše), oficiální pravidla kumulaci nemají
+- **2 stejné karty**: vezmeš náhodnou kartu vybranému hráči.
+- **3 stejné karty**: řekneš si o konkrétní kartu; pokud ji hráč má, musí ti ji dát.
+- **5 různých karet**: vezmeš si libovolnou kartu z odhazovacího balíčku.
+
+Kombinace jde složit z libovolných stejných karet (kromě Zneškodni) a dá se zrušit kartou Nené.
+
+#### Časový limit tahu
+
+V pravidlech místnosti jde nastavit 30 s – 2 min nebo bez limitu. Po vypršení se za hráče lízne automaticky. Když je hráč na tahu odpojený, lízne se za něj po 15 s (i bez limitu), takže hra nikdy nestojí. Během okna pro Nené a čekání na volbu se čas tahu zastaví.
 
 #### Setup
 
-- Každý hráč začíná s **7 kartami z balíčku + 1× Zneškodni**
-- Exploding Kittens: počet hráčů − 1
-- Balíček je zamíchán
-- Server určí prvního hráče
+- Každý hráč začíná se **7 kartami z balíčku + 1× Zneškodni**
+- Výbušných koťátek je počet hráčů − 1 (v těžší hře tolik, kolik je hráčů)
+- Začínající hráč se losuje
+
+#### Známé odchylky od oficiálních pravidel
+
+- Zaútoč se ve výchozím nastavení řetězí po jednom tahu (lze přepnout na oficiální +2)
+- Kombinace 5 různých karet nesmí vzít karty, ze kterých byla právě složená
 
 #### Cíl hry
 
@@ -79,37 +109,72 @@ Vyhrává poslední živý hráč.
 
 ### Docker Compose
 
-Aplikace je připravena pro spuštění pomocí Docker Compose. Soubor `docker-compose.yml` obsahuje veškerou potřebnou konfiguraci.
+Aplikace je připravena pro spuštění pomocí Docker Compose. Konfigurace a tajné údaje se čtou ze souboru `.env` (necommituje se), vzor je v `.env.example`.
 
-#### Spuštění
+```bash
+cp .env.example .env
+# v .env nastavte ADMIN_PASSWORD, ALLOWED_ORIGINS a případně FORWARDED_ALLOW_IPS
+```
+
+#### Vývoj (lokální build)
+
+V `docker-compose.yml` je aktivní sekce `build`.
+
+```bash
+docker compose up -d
+```
+
+Po změně kódu přestavte image:
 
 ```bash
 docker compose up -d --build
 ```
 
-Aplikace bude dostupná na `http://localhost:8080` (port 8080 je mapován na port 8000 v kontejneru, viz `docker-compose.yml`)
+Aplikace bude dostupná na `http://localhost:8080` (port 8080 je mapován na interní port 8000).
+
+#### Produkce (image z GHCR)
+
+V `docker-compose.yml` zakomentujte sekci `build` a odkomentujte `image: ghcr.io/elvisek2020/web-exploding_kitten:latest`.
+
+```bash
+docker compose up -d
+```
+
+Kontejner běží pod neprivilegovaným uživatelem (UID 1000) a má healthcheck na `GET /health`.
 
 #### Konfigurace (proměnné prostředí)
 
 | Proměnná | Výchozí | Význam |
 |---|---|---|
-| `ADMIN_PASSWORD` | – | Heslo pro admin režim Super Power. **V produkci vždy nastavte vlastní silné heslo.** |
+| `APP_NAME` | `Výbušná koťátka` | Název aplikace v titulku stránek a v hlavičce |
+| `ADMIN_PASSWORD` | – (prázdné) | Heslo pro admin režim Super Power. **Bez nastavení je admin režim vypnutý.** V produkci dlouhé náhodné heslo. |
+| `ADMIN_MAX_FAILED_ATTEMPTS` | `5` | Počet chybných pokusů o admin heslo z jedné IP, po kterém se přihlášení admina zablokuje |
+| `ADMIN_LOCKOUT_SECONDS` | `900` | Jak dlouho blokace admin přihlášení trvá |
 | `LOG_LEVEL` | `INFO` | Úroveň logování (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
 | `ALLOWED_ORIGINS` | `*` | Povolené originy pro CORS a WebSocket (čárkami oddělený seznam). **V produkci nastavte konkrétní doménu**, wildcard umožňuje připojení z libovolného webu. |
 | `TOKEN_EXPIRY_SECONDS` | `3600` | Platnost reconnect tokenu (0 = bez expirace) |
 | `DISCONNECT_GRACE_SECONDS` | `120` | Jak dlouho po výpadku spojení zůstává hráč v běžící hře (čeká se na reconnect) |
 | `WS_HEARTBEAT_TIMEOUT` | `45` | Po kolika sekundách bez ping zprávy se spojení považuje za mrtvé |
-| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP reverse proxy, jejímž `X-Forwarded-For` hlavičkám server věří (nutné za proxy, jinak rate limity počítají všechny hráče jako jednu IP) |
+| `WS_AUTH_TIMEOUT` | `60` | Do kolika sekund se musí nové spojení přihlásit, jinak se zavře |
+| `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP reverse proxy, jejímž `X-Forwarded-For` hlavičkám server věří (nutné za proxy, jinak limity počítají všechny hráče jako jednu IP) |
 | `MAX_CONNECTIONS_PER_IP` | `10` | Max. souběžných WebSocket spojení z jedné IP |
+| `MAX_REGISTRATIONS_PER_IP` | `10` | Max. přihlášených hráčů z jedné IP (registrace přežívá krátké odpojení) |
+| `MAX_LOBBIES_PER_IP` | `3` | Max. místností založených z jedné IP |
 | `RATE_LIMIT_PER_SECOND` | `10` | Max. zpráv za sekundu z jedné IP |
 | `MAX_LOBBIES` | `10` | Max. počet místností |
 | `MAX_REGISTERED_PLAYERS` | `200` | Strop registrovaných hráčů (ochrana paměti) |
 | `MAX_PLAYER_NAME_LENGTH` | `20` | Max. délka jména hráče |
 | `MAX_LOBBY_NAME_LENGTH` | `30` | Max. délka názvu místnosti |
 | `LOBBY_INACTIVITY_TIMEOUT` | `1800` | Po kolika sekundách neaktivity se místnost smaže |
-| `MAX_WS_MESSAGE_SIZE` | `4096` | Max. velikost WebSocket zprávy v bajtech |
+| `TURN_TIMEOUT_SECONDS` | `60` | Výchozí časový limit tahu pro nové místnosti (0 = bez limitu; místnost si ho může změnit) |
+| `NOPE_WINDOW_SECONDS` | `4` | Jak dlouho čeká zahraná karta na Nené (0 = provede se hned) |
+| `CHOICE_TIMEOUT_SECONDS` | `20` | Čas na volbu hráče (kterou kartu dát, kam vrátit koťátko, co vzít z odhazovacího balíčku) |
+| `DISCONNECTED_TURN_SECONDS` | `15` | Po kolika sekundách se za odpojeného hráče na tahu lízne automaticky |
+| `MAX_SPECTATORS_PER_LOBBY` | `10` | Max. počet diváků v jedné místnosti |
+| `MAX_WS_MESSAGE_SIZE` | `4096` | Max. velikost WebSocket zprávy v bajtech (tvrdý strop 16 KiB drží i uvicorn přes `--ws-max-size`) |
+| `TZ` | `Europe/Prague` | Časová zóna kontejneru |
 
-Ukázková konfigurace je v `docker-compose.yml`. Pro produkci za reverse proxy nezapomeňte na `FORWARDED_ALLOW_IPS` (IP proxy v docker síti) a konkrétní `ALLOWED_ORIGINS`.
+Pro produkci za reverse proxy nezapomeňte na `FORWARDED_ALLOW_IPS` (IP proxy v docker síti), konkrétní `ALLOWED_ORIGINS` a v compose odkomentovanou síť `proxy_network`.
 
 #### Update aplikace
 
@@ -134,6 +199,8 @@ Aplikace je dostupná jako Docker image z GitHub Container Registry:
 
 - **Latest**: `ghcr.io/elvisek2020/web-exploding_kitten:latest`
 - **Konkrétní commit**: `ghcr.io/elvisek2020/web-exploding_kitten:sha-<commit-sha>`
+
+Image staví GitHub Actions (`.github/workflows/docker.yml`) při každém pushi do `main` nebo ručně (`workflow_dispatch`): nejdřív proběhnou testy, teprve po jejich úspěchu se postaví multi-arch image (`linux/amd64`, `linux/arm64`) a nahraje do GHCR.
 
 Image je **veřejný** (public), takže není potřeba autentizace pro pull.
 
@@ -176,24 +243,33 @@ Aplikace je postavena jako **real-time multiplayer hra** s následujícími char
 
 ```
 web-exploding_kitten/
-├── app/
-│   ├── __init__.py
-│   ├── models.py          # Datové modely (Lobby, GameSession, Player, Card)
-│   ├── game_logic.py      # Herní logika
-│   └── data/
-│       └── decks/
-│           └── base.json   # Konfigurace balíčku
-├── static/
-│   ├── index.html         # Hlavní HTML stránka
-│   ├── super_power.html   # Admin rozhraní (Super Power)
-│   ├── style.css          # Styly
-│   ├── app.js             # Frontend JavaScript
-│   ├── version.json       # Verze aplikace (mění se pouze ručně)
-│   ├── cards/
-│   │   └── placeholder/   # Placeholder pro obrázky karet
-│   └── sounds/            # Zvukové soubory (mp3 + wav)
-├── main.py                # FastAPI aplikace (WebSocket endpoint, multi-lobby)
-├── requirements.txt       # Python závislosti
+├── app/                       # balíček aplikace (v kontejneru /app/app, spouští se app.main:app)
+│   ├── main.py                # FastAPI aplikace: stránky, chybové stránky, úlohy na pozadí, WebSocket endpoint
+│   ├── handlers.py            # Obsluha WebSocket zpráv (jedna funkce na typ zprávy)
+│   ├── game_flow.py           # Průběh hry: okno pro Nené, volby, časový limit, odchody hráčů
+│   ├── game_logic.py          # Pravidla hry (čistá logika bez sítě)
+│   ├── models.py              # Datové modely (Lobby, GameSession, Player, Card, RoomSettings)
+│   ├── messaging.py           # Odesílání zpráv a skládání stavu hry pro jednotlivé hráče
+│   ├── connections.py         # Výpadky spojení, heartbeat, úklid na pozadí
+│   ├── security.py            # Rate limit, admin heslo, čištění vstupů, bezpečnostní hlavičky
+│   ├── state.py               # Stav serveru v paměti
+│   ├── config.py              # Konfigurace z proměnných prostředí
+│   ├── data/decks/base.json   # Konfigurace balíčku
+│   └── static/
+│       ├── index.html         # Šablona stránky (hráč i Super Power; {{APP_NAME}} apod. dosadí server)
+│       ├── app.js             # Frontend
+│       ├── super_power.js     # Doplněk pro admin rozhraní
+│       ├── theme-init.js      # Nastavení motivu před vykreslením
+│       ├── style.css          # Styly (barevné tokeny pro světlý a tmavý režim)
+│       ├── version.json       # Verze aplikace RRRRMMDD.HHMM (mění se ručně)
+│       ├── cards/placeholder/ # Obrázky karet
+│       └── sounds/            # Zvukové soubory (mp3 + wav)
+├── tests/                     # pytest: herní logika, WebSocket API, bezpečnost
+├── generate_sounds.py         # Pomocný skript na placeholder zvuky
+├── requirements.txt           # Python závislosti
+├── requirements-dev.txt       # Závislosti pro testy
+├── pytest.ini
+├── .env.example               # Vzor konfigurace (.env se necommituje)
 ├── Dockerfile
 ├── docker-compose.yml
 └── README.md
@@ -203,9 +279,38 @@ web-exploding_kitten/
 
 #### WebSocket endpoint
 
-**URL**: `ws://localhost/ws` (nebo `ws://localhost:8000/ws` při lokálním vývoji)
+**URL**: `/ws` (`wss://` za HTTPS). Zprávy jsou JSON objekty s polem `type`. Klient posílá každých 15 s `ping`.
 
-[Detailní popis API zpráv najdete v dokumentaci - `_docs/` nebo v kódu aplikace]
+**Klient → server**
+
+| `type` | Pole | Význam |
+|---|---|---|
+| `join` | `name`, `password`? | Přihlášení (heslo jen pro Super Power) |
+| `reconnect` | `token` | Návrat po výpadku spojení |
+| `logout` | – | Odhlášení |
+| `list_lobbies` | – | Seznam místností |
+| `create_lobby` | `name` | Založení místnosti |
+| `join_lobby` | `lobby_id`, `spectate`? | Vstup do místnosti (`spectate: true` = divák) |
+| `leave_room` | – | Odchod z místnosti |
+| `set_ready` | `ready` | Připravenost; hra začne, když jsou připraveni všichni (2–5) |
+| `update_settings` | `settings` | Pravidla místnosti (jen zakladatel, před hrou) |
+| `play_card` | `card_id`, `target_player_id`? | Zahrání karty; Nené se hraje stejně |
+| `play_combo` | `card_ids`, `target_player_id`?, `named_type`? | Kombinace 2, 3 nebo 5 karet |
+| `draw_card` | – | Líznutí karty (konec tahu) |
+| `choose` | `card_id` / `position` | Volba: karta pro Tohle si vezmu / z odhazovacího balíčku, pozice koťátka |
+| `restart_game` | – | Nová hra po skončení |
+| `remove_player`, `view_deck`, `end_game`, `delete_lobby` | | Jen Super Power |
+
+**Server → klient (hlavní)**
+
+| `type` | Význam |
+|---|---|
+| `join_ok`, `reconnect_ok`, `lobby_list`, `lobby_joined`, `lobby_left`, `lobby_state` | Přihlášení a místnosti |
+| `game_state` | Celý stav hry pro daného hráče (vlastní ruka, veřejné informace, odpočty v `seconds_left`) |
+| `action_pending`, `nope_played`, `action_resolved` | Zahraná karta, Nené, vyhodnocení |
+| `see_future`, `card_received`, `card_lost`, `kitten_placed`, `card_drawn` | Soukromé zprávy jen pro dotčeného hráče |
+| `choice_resolved`, `auto_draw`, `player_died`, `exploding_kitten_defused`, `game_end` | Události hry |
+| `error` | Chyba; `code: "auth"` znamená neplatný token (klient se odhlásí) |
 
 ### 💻 Vývoj
 
@@ -213,18 +318,33 @@ web-exploding_kitten/
 
 1. **Backend změny**:
 
-   - Herní logika: `app/game_logic.py`
-   - WebSocket endpoint: `main.py`
-   - Datové modely: `app/models.py`
+   - Pravidla hry: `app/game_logic.py` (čistá logika, testy v `tests/test_game_logic.py`)
+   - Průběh hry a časovače: `app/game_flow.py`
+   - Nová zpráva od klienta: funkce v `app/handlers.py` a záznam v tabulce `HANDLERS`
+   - Datové modely: `app/models.py`, konfigurace: `app/config.py`
 2. **Frontend změny**:
 
-   - UI logika: `static/app.js`
-   - HTML struktura: `static/index.html`
-   - Styly: `static/style.css` (používejte box-style komponenty)
+   - UI logika: `app/static/app.js` (admin rozhraní `app/static/super_power.js`)
+   - HTML struktura: `app/static/index.html`
+   - Styly: `app/static/style.css` (používejte box-style komponenty, žádné inline styly - CSP)
+3. **Po změně statických souborů** zvyšte verzi v `app/static/version.json` (`RRRRMMDD.HHMM`), jinak prohlížeče drží staré CSS a JS
 
 #### Testování
 
-- **Multiplayer**: Otevřete aplikaci ve více prohlížečích nebo záložkách
+Automatické testy (pytest) pokrývají herní logiku, WebSocket API a bezpečnost (únik herních tajemství, admin režim, validaci vstupů, limity). Běží i v CI před každým buildem image.
+
+```bash
+pip install -r requirements-dev.txt
+pytest
+```
+
+Bez lokálního Pythonu 3.12 lze testy spustit v kontejneru:
+
+```bash
+docker run --rm -v "$PWD":/src -w /src python:3.12-slim sh -c "pip install -q -r requirements-dev.txt && pytest -p no:cacheprovider"
+```
+
+- **Multiplayer ručně**: Otevřete aplikaci ve více prohlížečích nebo anonymních oknech
 - **Logy**: Sledujte serverové logy pomocí `docker logs vybusna-kotatka -f`
 
 #### Debugging
@@ -245,14 +365,10 @@ Pro produkci doporučujeme nastavit `LOG_LEVEL=WARNING` nebo `LOG_LEVEL=ERROR`.
 
 ### 🎨 UI/UX
 
-Aplikace používá **box-style komponenty** pro konzistentní vzhled:
-
-- Všechny komponenty mají boxový vzhled s rámečky
-- Konzistentní barvy a rozestupy
-- Responzivní design pro desktop i mobilní zařízení
-- Touch-friendly ovládání
-- Chat s časem hraní a barevnými zprávami
-- Karty zobrazují pouze název - popis se zobrazí při najetí myši (desktop) nebo dlouhém tapu (mobil)
+- Boxové komponenty, barvy přes tokeny (`--color-…`) – světlý i tmavý motiv, přepínač v zápatí
+- Žádné inline styly ani skripty (Content-Security-Policy `script-src 'self'`)
+- Popis karty se zobrazí po najetí myší, dlouhém podržení na mobilu nebo klávesou Enter
+- Karty jdou ovládat klávesnicí (Tab, Enter/mezerník); `Escape` zavře informační okna
 
 ### 📚 Další zdroje
 

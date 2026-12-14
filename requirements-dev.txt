@@ -1,0 +1,5 @@
+# Závislosti pro vývoj a testy (do Docker image se neinstalují)
+-r requirements.txt
+pytest==9.2.0
+pytest-timeout==2.4.0
+httpx2==2.18.1
