@@ -9,7 +9,7 @@ from typing import Any, Dict, Optional
 
 from . import config, game_logic, state
 from .game_logic import GameError
-from .messaging import (broadcast_lobby_list, broadcast_to_lobby, public_action,
+from .messaging import (broadcast_lobby_list, broadcast_to_lobby, can_start, public_action,
                         send_game_state, send_room_state, send_to)
 from .models import GameStatus, Lobby, Player
 
@@ -294,11 +294,25 @@ def remove_member(lobby: Lobby, player_id: str) -> None:
         lobby.owner_id = s.players[0].player_id if s.players else ""
 
 
+async def maybe_start_game(lobby: Lobby) -> bool:
+    """Spustí hru, pokud jsou v místnosti 2-5 hráči a všichni jsou připraveni."""
+    if not can_start(lobby):
+        return False
+    game_logic.initialize_game(lobby.session, rng)
+    start_clock(lobby.session, time.time())
+    logger.info("Game started in lobby %s (%d players)", lobby.lobby_id, len(lobby.session.players))
+    await send_game_state(lobby)
+    await broadcast_lobby_list()
+    return True
+
+
 async def after_membership_change(lobby: Lobby) -> None:
-    if lobby.session.status == GameStatus.PLAYING:
+    if lobby.session.status != GameStatus.WAITING:
+        # I při FINISHED: hru mohl ukončit už end_turn (odešel hráč na tahu
+        # a zbyl jediný), vítěz se ale ještě neoznámil
         await finish_if_over(lobby)
         await send_game_state(lobby)
-    elif lobby.session.status == GameStatus.FINISHED:
-        await send_game_state(lobby)
     await send_room_state(lobby)
-    await broadcast_lobby_list()
+    # Odešel poslední nepřipravený hráč -> zbytek může rovnou hrát
+    if not await maybe_start_game(lobby):
+        await broadcast_lobby_list()

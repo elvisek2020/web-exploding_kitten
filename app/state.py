@@ -42,6 +42,41 @@ def lobbies_from_ip(ip: str) -> int:
     return sum(1 for lobby in lobbies.values() if lobby.creator_ip == ip)
 
 
+def is_stale_registration(player_id: str, info: dict) -> bool:
+    """Registrace bez aktivního spojení a mimo místnost - lze ji uvolnit."""
+    return player_id not in connected_clients and not info.get("lobby_id")
+
+
+def drop_registration(player_id: str) -> None:
+    info = player_registry.pop(player_id, None)
+    if info and info.get("token"):
+        token_map.pop(info["token"], None)
+
+
+def evict_oldest_stale_registration(ip: Optional[str] = None) -> bool:
+    """Uvolní nejstarší opuštěnou registraci (volitelně jen z dané IP), aby
+    opuštěné registrace neblokovaly místo novým hráčům."""
+    candidates = [(info.get("disconnected_at", 0), pid) for pid, info in player_registry.items()
+                  if is_stale_registration(pid, info) and (ip is None or info.get("ip") == ip)]
+    if not candidates:
+        return False
+    drop_registration(min(candidates)[1])
+    return True
+
+
+def default_lobby_name() -> str:
+    used = {lobby.name for lobby in lobbies.values()}
+    n = 1
+    while f"Místnost {n}" in used:
+        n += 1
+    return f"Místnost {n}"
+
+
+def is_admin(player_id: Optional[str]) -> bool:
+    info = player_registry.get(player_id) if player_id else None
+    return bool(info and info.get("is_super_power"))
+
+
 def player_name(player_id: Optional[str]) -> str:
     info = player_registry.get(player_id) if player_id else None
     return info.get("name", "?") if info else "?"

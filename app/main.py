@@ -9,6 +9,7 @@ import logging
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -171,10 +172,36 @@ def _client_ip(ws: WebSocket) -> str:
     return ws.client.host if ws.client else "unknown"
 
 
+def _host_key(netloc: str, scheme: str) -> str:
+    """Normalizuje host[:port] pro porovnání - výchozí port schématu se vynechá."""
+    netloc = netloc.strip().lower()
+    default_port = {"http": "80", "https": "443", "ws": "80", "wss": "443"}.get(scheme)
+    if default_port and netloc.endswith(":" + default_port):
+        netloc = netloc[: -(len(default_port) + 1)]
+    return netloc
+
+
 def _origin_allowed(ws: WebSocket) -> bool:
+    """Výchozí (ALLOWED_ORIGINS nenastaveno): jen stejný web, na kterém hra
+    běží - i za reverse proxy (X-Forwarded-Host). "*" povolí cokoliv."""
     if "*" in config.ALLOWED_ORIGINS:
         return True
-    return ws.headers.get("origin", "") in config.ALLOWED_ORIGINS
+    origin = ws.headers.get("origin")
+    if not origin:
+        # Prohlížeč Origin u WebSocketu posílá vždy; klienta mimo prohlížeč
+        # kontrola originu stejně neomezí (hlavičku si nastaví libovolně)
+        return True
+    origin = origin.rstrip("/")
+    if origin in config.ALLOWED_ORIGINS:
+        return True
+    if config.ALLOWED_ORIGINS:
+        return False
+    parts = urlsplit(origin)
+    origin_host = _host_key(parts.netloc, parts.scheme)
+    if not origin_host:
+        return False
+    hosts = [ws.headers.get("host", "")] + ws.headers.get("x-forwarded-host", "").split(",")
+    return any(origin_host == _host_key(h, parts.scheme) for h in hosts if h.strip())
 
 
 async def _receive(conn: Conn, auth_deadline: float):
@@ -194,12 +221,13 @@ async def websocket_endpoint(websocket: WebSocket):
     await websocket.accept()
 
     if not _origin_allowed(websocket):
-        logger.warning("Rejected WS: disallowed origin (ip=%s)", ip)
-        await websocket.close(code=4003)
+        logger.warning("Rejected WS: disallowed origin (ip=%s, origin=%s, host=%s) - nastav ALLOWED_ORIGINS",
+                       ip, websocket.headers.get("origin"), websocket.headers.get("host"))
+        await websocket.close(code=config.WS_CLOSE_ORIGIN_REJECTED)
         return
     if state.ip_connections[ip] >= config.MAX_CONNECTIONS_PER_IP:
         logger.warning("Rejected WS: connection limit for %s", ip)
-        await websocket.close(code=4029)
+        await websocket.close(code=config.WS_CLOSE_TOO_MANY_CONNECTIONS)
         return
 
     state.ip_connections[ip] += 1
@@ -213,11 +241,26 @@ async def websocket_endpoint(websocket: WebSocket):
                 raw = await _receive(conn, auth_deadline)
             except asyncio.TimeoutError:
                 logger.info("WS closed: not authenticated within %ss (ip=%s)", config.WS_AUTH_TIMEOUT, ip)
-                await websocket.close(code=4008)
+                await websocket.close(code=config.WS_CLOSE_AUTH_TIMEOUT)
                 break
 
             if conn.player_id:
-                state.player_last_activity[conn.player_id] = time.time()
+                active_ws = state.connected_clients.get(conn.player_id)
+                if active_ws is not websocket:
+                    # Spojení nahradilo novější (hra převzatá v jiném okně), nebo ho
+                    # server už uklidil - zprávy z něj se nesmí zpracovat
+                    logger.info("Ignoring message from superseded connection: player=%s", conn.player_id)
+                    try:
+                        await websocket.close(code=config.WS_CLOSE_REPLACED if active_ws is not None
+                                              else config.WS_CLOSE_CONNECTION_LOST)
+                    except Exception:
+                        pass
+                    break
+                now = time.time()
+                state.player_last_activity[conn.player_id] = now
+                info = state.player_registry.get(conn.player_id)
+                if info:
+                    info["last_seen"] = now  # token platí od poslední aktivity
             if len(raw) > config.MAX_WS_MESSAGE_SIZE:
                 await websocket.send_json({"type": "error", "message": "Zpráva je příliš velká"})
                 continue

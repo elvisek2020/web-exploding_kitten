@@ -1280,11 +1280,12 @@ header h1 {
     opacity: 0;
     pointer-events: none;
     transition: opacity 0.1s ease-in;
-    animation: explosionFlash 1.5s ease-out;
 }
 
+/* Animace jen při skutečném výbuchu - na základní třídě blikala při každém načtení stránky */
 .explosion-overlay.active {
     opacity: 1;
+    animation: explosionFlash 1.5s ease-out;
 }
 
 @keyframes explosionFlash {
@@ -2014,3 +2015,162 @@ button.favor-player-item {
 
     .settings-grid { grid-template-columns: 1fr; }
 }
+
+/* ========================================================================
+   Převzato z verze 09/2026: průběh hry se štítky karet, dialogy, odpočty
+   ======================================================================== */
+.create-lobby-form {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+}
+
+.create-lobby-form input,
+.create-lobby-form button {
+    box-sizing: border-box;
+    margin: 0;
+}
+
+.create-lobby-form button {
+    width: auto !important;
+    white-space: nowrap;
+}
+
+.btn-danger {
+    padding: 12px 24px;
+    font-size: 16px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s;
+    font-weight: bold;
+    width: 100%;
+    margin-top: 10px;
+    background: #dc3545;
+    color: white;
+}
+
+.btn-danger:hover {
+    background: #c82333;
+    transform: translateY(-2px);
+}
+
+.reconnect-countdown {
+    font-variant-numeric: tabular-nums;
+    font-weight: bold;
+}
+
+.confirm-content {
+    width: 460px;
+    max-width: calc(100vw - 32px);
+    box-sizing: border-box;
+}
+
+.confirm-message {
+    margin-bottom: 20px;
+    line-height: 1.5;
+    white-space: pre-line; /* \n ve zprávě = nový řádek */
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+}
+
+.modal-actions button {
+    flex: 1;
+    margin-top: 0;
+}
+
+.admin-hint {
+    margin: 10px 0 4px;
+    font-size: 0.85em;
+    color: var(--color-text-light);
+}
+
+/* Průběh hry: ikona, text se jmény a štítky karet, čas */
+.message {
+    align-items: flex-start;
+    animation: logIn 0.25s ease-out;
+}
+
+.messages .message:nth-child(2) { opacity: 0.85; }
+.messages .message:nth-child(3) { opacity: 0.7; }
+.messages .message:nth-child(4) { opacity: 0.55; }
+.messages .message:first-child { box-shadow: 0 2px 6px rgba(102, 126, 234, 0.18); }
+
+@keyframes logIn {
+    from { opacity: 0; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+}
+
+.message-icon {
+    flex-shrink: 0;
+    width: 1.3em;
+    text-align: center;
+}
+
+.messages .message-text {
+    flex: 1;
+    min-width: 0;
+    white-space: normal;
+    /* dlouhá zpráva se zalomí, nejvýš na dva řádky */
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.message-time {
+    flex-shrink: 0;
+    padding-top: 2px;
+    font-variant-numeric: tabular-nums;
+}
+
+.log-player { color: #1f2a5a; }
+
+.card-chip {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 10px;
+    background: #eef0f6;
+    border: 1px solid #c3c8d6;
+    font-size: 0.92em;
+    font-weight: bold;
+    color: #444;
+    white-space: nowrap;
+}
+
+.card-chip-exploding_kitten { background: #fde8e8; border-color: #d63031; color: #a01f20; }
+.card-chip-defuse { background: #e0f6f1; border-color: #00a085; color: #006b58; }
+.card-chip-skip { background: #e3f0fc; border-color: #0984e3; color: #0662a8; }
+.card-chip-attack { background: #fde7f2; border-color: #e84393; color: #a8256a; }
+.card-chip-shuffle { background: #fdece7; border-color: #e17055; color: #a8452e; }
+.card-chip-see_future { background: #ecebfc; border-color: #6c5ce7; color: #4a3db8; }
+.card-chip-favor { background: #fff6dd; border-color: #e0b04a; color: #8a6510; }
+.card-chip-nope { background: #f0f2f4; border-color: #8f9ba3; color: #4f5b63; }
+.card-chip-reverse { background: #fde8e8; border-color: #d63031; color: #a01f20; }
+.card-chip-cat_mourek, .card-chip-cat_micka, .card-chip-cat_smudla,
+.card-chip-cat_packa, .card-chip-cat_fousek { background: #fff1de; border-color: #f0a35e; color: #7a4a17; }
+
+/* Druhy událostí: kdo / jak důležité (světlé pozadí i v tmavém motivu) */
+.message.log-mine { background: #eef2ff; border-left-color: #667eea; }
+.message.log-other { background: #ffffff; border-left-color: #c3c8d6; }
+.message.log-private { background: #f6f0ff; border-left-color: #8b5cf6; }
+.message.log-good { background: #e8f7ee; border-left-color: #28a745; }
+.message.log-danger { background: #fdecee; border-left-color: #dc3545; }
+.message.log-warn { background: #fff6e6; border-left-color: #f0a020; }
+
+.log-private-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 0 5px;
+    border-radius: 6px;
+    background: #8b5cf6;
+    color: white;
+    font-size: 0.7em;
+    font-weight: bold;
+    vertical-align: middle;
+}
+
+.history-list .message { opacity: 1; animation: none; }

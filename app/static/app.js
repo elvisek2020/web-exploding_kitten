@@ -14,6 +14,13 @@ let pingInterval = null;
 // Prodleva před dalším pokusem o připojení (1 s → 2 s → … → 30 s)
 let reconnectDelay = 1000;
 let pendingInvite = null;
+// Obnovení hry po zavření nebo pádu prohlížeče (token z localStorage)
+let resumeMode = false;
+
+const WS_CLOSE_REPLACED = 4001;
+const WS_CLOSE_ORIGIN_REJECTED = 4003;
+const WS_CLOSE_TOO_MANY_CONNECTIONS = 4029;
+const TOKEN_ERROR_CODES = ['token_required', 'invalid_token', 'token_expired'];
 
 // Odpočty: lokální čas (performance.now) konce a celková délka
 const timers = { action: null, choice: null, turn: null };
@@ -135,19 +142,25 @@ function setTheme(mode) {
 // Start
 // =========================================================================
 window.addEventListener('DOMContentLoaded', () => {
-    token = sessionStorage.getItem('token');
-    playerId = sessionStorage.getItem('player_id');
-    playerName = sessionStorage.getItem('player_name');
+    token = storageGet(sessionStorage, 'token');
+    playerId = storageGet(sessionStorage, 'player_id');
+    if (!token) {
+        // Nové okno nebo restart prohlížeče - nabídnout poslední hru
+        token = storageGet(localStorage, 'token');
+        playerId = storageGet(localStorage, 'player_id');
+        resumeMode = !!token;
+    }
+    playerName = storageGet(sessionStorage, 'player_name') || storageGet(localStorage, 'player_name');
 
     // Pozvánka: /?room=<id> - po přihlášení se rovnou připojíme
     const params = new URLSearchParams(window.location.search);
     const room = params.get('room');
     if (room && /^[0-9a-f]{4,32}$/.test(room)) {
         pendingInvite = room;
-        sessionStorage.setItem('invite_room', room);
+        storageSet(sessionStorage, 'invite_room', room);
         clearInviteFromUrl();
     } else {
-        pendingInvite = sessionStorage.getItem('invite_room');
+        pendingInvite = storageGet(sessionStorage, 'invite_room');
     }
     if (pendingInvite) document.getElementById('invite-hint')?.classList.remove('hidden');
 
@@ -158,6 +171,7 @@ window.addEventListener('DOMContentLoaded', () => {
     try { storedTheme = localStorage.getItem('theme') || 'auto'; } catch (e) { /* ignore */ }
     setTheme(storedTheme);
     updateSoundButton();
+    initModals();
     initButtons();
 
     if (token && playerId) connectWebSocket();
@@ -174,39 +188,111 @@ function send(msg) {
     if (ws?.readyState === WebSocket.OPEN) ws.send(JSON.stringify(msg));
 }
 
+// Session: sessionStorage = identita tohoto okna (přežije reload),
+// localStorage = poslední hráč v prohlížeči (přežije zavření nebo pád
+// prohlížeče - hra se pak nabídne k obnovení)
+function storageGet(storage, key) {
+    try { return storage.getItem(key); } catch (e) { return null; }
+}
+
+function storageSet(storage, key, value) {
+    try { storage.setItem(key, value); } catch (e) { /* ignore */ }
+}
+
+function storageRemove(storage, key) {
+    try { storage.removeItem(key); } catch (e) { /* ignore */ }
+}
+
+function saveSession(newPlayerId, newToken, name) {
+    playerId = newPlayerId;
+    token = newToken;
+    for (const storage of [sessionStorage, localStorage]) {
+        storageSet(storage, 'player_id', newPlayerId);
+        storageSet(storage, 'token', newToken);
+        if (name) storageSet(storage, 'player_name', name);
+    }
+}
+
 function connectWebSocket(joinMessage) {
     const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    ws = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    const socket = new WebSocket(`${protocol}//${window.location.host}/ws`);
+    ws = socket;
 
-    ws.onopen = () => {
+    socket.onopen = () => {
         reconnectDelay = 1000;
         if (pingInterval) clearInterval(pingInterval);
         pingInterval = setInterval(() => send({ type: 'ping' }), 15000);
-        if (token) send({ type: 'reconnect', token });
+        if (token) sendReconnect();
         else if (joinMessage) send(joinMessage);
     };
 
-    ws.onmessage = (event) => {
+    socket.onmessage = (event) => {
         let message;
         try { message = JSON.parse(event.data); } catch (e) { console.error('Parse error:', e); return; }
         handleMessage(message);
     };
 
-    ws.onerror = () => { if (!token) showError('Chyba připojení'); };
+    socket.onerror = () => { if (!token) showError('Chyba připojení'); };
 
-    ws.onclose = (event) => {
+    socket.onclose = (event) => {
+        if (ws !== socket) return;
         if (pingInterval) { clearInterval(pingInterval); pingInterval = null; }
-        if (event.code === 4003 || event.code === 4029) {
-            showError(event.code === 4029 ? 'Příliš mnoho připojení' : 'Připojení odmítnuto');
+        ws = null;
+        if (event.code === WS_CLOSE_ORIGIN_REJECTED || event.code === WS_CLOSE_TOO_MANY_CONNECTIONS) {
+            showError(event.code === WS_CLOSE_TOO_MANY_CONNECTIONS ? 'Příliš mnoho připojení' : 'Připojení odmítnuto');
+            return;
+        }
+        if (event.code === WS_CLOSE_REPLACED) {
+            // Hráče převzalo jiné okno - nepřipojovat se zpět, jinak by se okna
+            // navzájem donekonečna odpojovala
+            showError('Hra je teď otevřená v jiném okně. Pro návrat sem obnov stránku.', 'info', 0);
             return;
         }
         if (token) {
             if (currentLobbyId) showError('Spojení přerušeno, připojuji znovu…', 'info');
             // Při výpadku serveru nebušit do něj každou sekundu donekonečna
-            setTimeout(() => { if (token) connectWebSocket(); }, reconnectDelay);
+            setTimeout(() => { if (token && !ws) connectWebSocket(); }, reconnectDelay);
             reconnectDelay = Math.min(reconnectDelay * 2, 30000);
         }
     };
+}
+
+function sendReconnect() {
+    if (!token) return;
+    const msg = { type: 'reconnect', token };
+    if (resumeMode) msg.resume = true;
+    send(msg);
+}
+
+// Úmyslné zavření - bez handlerů, ať se nehlásí "Chyba připojení"
+// a nespouští automatické znovupřipojení
+function closeSocket() {
+    if (pingInterval) { clearInterval(pingInterval); pingInterval = null; }
+    if (ws) {
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
+        try { ws.close(); } catch (e) { /* ignore */ }
+        ws = null;
+    }
+}
+
+async function offerSessionTakeover(name) {
+    const takeOver = await showConfirm({
+        title: 'Rozehraná hra',
+        message: `Jako hráč „${name || '?'}“ jsi přihlášený v jiném okně nebo záložce.\nChceš hru převzít sem? Druhé okno se odpojí.`,
+        okText: 'Převzít sem',
+        cancelText: 'Nový hráč',
+    });
+    if (takeOver === null) return;
+    resumeMode = false;
+    if (takeOver) {
+        sendReconnect();
+    } else {
+        // Session patří jinému oknu - nechat ji mu a přihlásit se jako nový hráč
+        token = null;
+        playerId = null;
+        closeSocket();
+        showScreen('login-screen');
+    }
 }
 
 // =========================================================================
@@ -218,20 +304,18 @@ function handleMessage(m) {
             return;
 
         case 'join_ok':
-            playerId = m.player_id;
+            resumeMode = false;
+            saveSession(m.player_id, m.token, m.name);
             playerName = m.name;
-            token = m.token;
-            sessionStorage.setItem('player_id', playerId);
-            sessionStorage.setItem('token', token);
-            sessionStorage.setItem('player_name', playerName);
-            sessionStorage.setItem('is_super_power', m.is_super_power ? 'true' : '');
+            storageSet(sessionStorage, 'is_super_power', m.is_super_power ? 'true' : '');
             showScreen('lobby-browser-screen');
             return;
 
         case 'reconnect_ok':
-            playerId = m.player_id;
+            resumeMode = false;
             playerName = m.name;
-            sessionStorage.setItem('is_super_power', m.is_super_power ? 'true' : '');
+            saveSession(m.player_id, token, m.name);
+            storageSet(sessionStorage, 'is_super_power', m.is_super_power ? 'true' : '');
             return;
 
         case 'lobby_list':
@@ -241,12 +325,12 @@ function handleMessage(m) {
             return;
 
         case 'lobby_joined':
+            if (currentLobbyId !== m.lobby_id) clearMessages();
             currentLobbyId = m.lobby_id;
             pendingInvite = null;
-            sessionStorage.removeItem('invite_room');
+            storageRemove(sessionStorage, 'invite_room');
             isSpectator = !!m.spectator;
             setText('room-title', m.lobby_name);
-            clearMessages();
             showScreen('lobby-screen');
             return;
 
@@ -255,21 +339,26 @@ function handleMessage(m) {
             return;
 
         case 'error':
+            if (m.code === 'session_active') {
+                offerSessionTakeover(m.player_name);
+                return;
+            }
             showError(m.message || 'Nastala chyba');
             // Session se zahazuje jen při chybě tokenu (kód od serveru, ne text chyby)
-            if (token && m.code === 'auth') {
+            if (TOKEN_ERROR_CODES.includes(m.code)) {
                 clearSession();
-                if (ws) ws.onclose = null;
+                closeSocket();
                 showScreen('login-screen');
             }
             return;
 
         case 'lobby_state': {
             currentRoomState = m;
+            syncReconnectDeadlines(m.players || []);
             updateLobby(m);
             const onGame = visibleScreen() === 'game-screen';
             if (m.status === 'waiting' || !onGame) {
-                if (m.status === 'waiting') { currentGameState = null; stopTimers(); }
+                if (m.status === 'waiting') { currentGameState = null; stopGameTimers(); }
                 if (m.status === 'waiting' || !currentGameState) showScreen('lobby-screen');
             }
             return;
@@ -279,11 +368,11 @@ function handleMessage(m) {
             const wasLobby = visibleScreen() === 'lobby-screen';
             currentGameState = m;
             isSpectator = !!m.you_are_spectator;
+            syncReconnectDeadlines(m.players || []);
             showScreen('game-screen');
             updateGame(m);
-            if (wasLobby && m.status === 'playing') {
-                clearMessages();
-                addMessage('🎲 Hra začíná!', 'success');
+            if (wasLobby && m.status === 'playing' && !gameLog.length) {
+                logEvent('good', '🎲', 'Hra začíná!');
                 playSound('game_start');
             }
             return;
@@ -292,14 +381,14 @@ function handleMessage(m) {
         case 'action_pending': {
             const a = m.action;
             const own = a.player_id === playerId;
-            addMessage(`${a.player_name} hraje ${describeAction(a)}`, 'success', own ? 'own-public' : 'other');
+            logEvent(own ? 'mine' : 'other', '🃏', { player: a.player_name }, ' hraje ', ...actionParts(a));
             if (!own) beep(520, 0.08);
             return;
         }
 
         case 'nope_played':
-            addMessage(`🙅 ${m.player_name} hraje Nené – akce je ${m.cancelled ? 'zrušená' : 'zase platná'}`,
-                'error', m.player_id === playerId ? 'own-public' : 'other');
+            logEvent(m.player_id === playerId ? 'mine' : 'warn', '🙅', { player: m.player_name }, ' hraje ',
+                { card: 'NOPE' }, m.cancelled ? ' – akce je zrušená' : ' – akce zase platí');
             beep(330, 0.12);
             return;
 
@@ -312,11 +401,12 @@ function handleMessage(m) {
             return;
 
         case 'card_received':
-            addMessage(`✅ Získáváš kartu: ${m.card.title} (od: ${m.from_name})`, 'success', 'own');
+            logEvent('private', '✅', 'Získáváš ', { card: m.card.type, title: m.card.title },
+                m.reason === 'five' ? ' z odhazovacího balíčku' : [' od: ', { player: m.from_name }]);
             return;
 
         case 'card_lost':
-            addMessage(`❌ Přicházíš o kartu: ${m.card.title} (bere: ${m.to_name})`, 'error', 'own');
+            logEvent('private', '❌', 'Přicházíš o ', { card: m.card.type, title: m.card.title }, ' – bere ', { player: m.to_name });
             return;
 
         case 'choice_resolved':
@@ -324,43 +414,65 @@ function handleMessage(m) {
             return;
 
         case 'kitten_placed': {
-            const pos = m.position === 0 ? 'úplně navrch' : m.position >= m.pile_size - 1 ? 'úplně dospod' : `jako ${m.position + 1}. kartu shora`;
-            addMessage(`🤫 Koťátko je zpátky v balíčku – ${pos}`, 'defused', 'own');
+            const pos = m.position === 0 ? 'úplně navrch' : m.position >= m.pile_size - 1 ? 'úplně dospod' : `jako ${m.position + 1}. karta shora`;
+            logEvent('private', '🤫', { card: 'EXPLODING_KITTEN' }, ` je zpátky v balíčku – ${pos}`);
             return;
         }
 
         case 'auto_draw':
-            addMessage(`⏱️ Čas vypršel – za hráče ${m.player_name} se lízalo automaticky`, 'error',
-                m.player_id === playerId ? 'own' : 'other');
+            logEvent(m.player_id === playerId ? 'private' : 'warn', '⏱️', 'Čas vypršel – za hráče ',
+                { player: m.player_name }, ' se lízalo automaticky');
             return;
 
         case 'card_drawn':
-            addMessage(`Líznutá karta: ${m.card.title}`, 'success', 'own');
+            logEvent('private', '🃏', 'Líznutá karta: ', { card: m.card.type, title: m.card.title });
             return;
 
         case 'player_died':
-            addMessage(`💀 ${m.player_name} vybuchuje a vypadává ze hry!`, 'died');
+            if (m.player_id === playerId) logEvent('danger', '💥', 'Vybuchuješ – pro tebe hra končí');
+            else logEvent('danger', '💥', { player: m.player_name }, ' vybuchuje a vypadává ze hry');
             playSound('exploding_kitten');
             if (m.player_id === playerId) showExplosionEffect();
             return;
 
         case 'exploding_kitten_defused':
             if (m.player_id === playerId) {
-                addMessage('🛡️ Zneškodňuješ Výbušné koťátko! Teď ho vrať do balíčku.', 'defused');
+                logEvent('good', '🛡️', 'Zneškodňuješ ', { card: 'EXPLODING_KITTEN' }, ' – teď ho vrať do balíčku');
                 playSound('defused');
             } else {
-                addMessage(`🛡️ ${m.player_name} zneškodňuje Výbušné koťátko a vrací ho do balíčku`, 'defused');
+                logEvent('good', '🛡️', { player: m.player_name }, ' zneškodňuje ', { card: 'EXPLODING_KITTEN' });
             }
             return;
 
+        case 'player_disconnected':
+            logEvent('warn', '📡', { player: m.player_name }, ` – spojení přerušeno, čekáme ${m.grace_seconds} s`);
+            return;
+
+        case 'player_reconnected':
+            logEvent('good', '🔌', { player: m.player_name }, ' je zpět ve hře');
+            return;
+
+        case 'player_left': {
+            const reasons = {
+                left: ['🚪', ' opouští hru'],
+                timeout: ['⌛', ' – vypršel čas na návrat, vypadává ze hry'],
+                disconnected: ['📴', ' – spojení se nepodařilo obnovit, vypadává ze hry'],
+            };
+            const [icon, text] = reasons[m.reason] || reasons.left;
+            logEvent('warn', icon, { player: m.player_name }, text);
+            return;
+        }
+
         case 'game_end':
-            addMessage(m.winner_name ? `🎉 Vítězství: ${m.winner_name}!` : '🏁 Hra skončila', 'success');
+            if (!m.winner_name) logEvent('warn', '🏁', 'Hra skončila bez vítěze');
+            else if (m.winner_id === playerId) logEvent('good', '🏆', 'Vítězství je tvoje!');
+            else logEvent('good', '🏆', 'Vítězství: ', { player: m.winner_name });
             playSound('game_end');
             return;
 
         case 'leave_ok':
             clearSession();
-            if (ws) { ws.onclose = null; ws.close(); ws = null; }
+            closeSocket();
             showScreen('login-screen');
             return;
 
@@ -370,7 +482,7 @@ function handleMessage(m) {
             return;
 
         case 'player_removed':
-            addMessage(`🚪 ${m.player_name} už není ve hře (odebrání správcem)`, 'error');
+            logEvent('warn', '🚫', { player: m.player_name }, ' už není ve hře (odebrání správcem)');
             return;
 
         case 'deck_view':
@@ -379,45 +491,55 @@ function handleMessage(m) {
     }
 }
 
+// Popis akce jako prostý text (ukazatel nahoře)
 function describeAction(a) {
     const target = a.target_name ? ` → ${a.target_name}` : '';
     if (a.kind === 'card') return `${cardName(a.card_type)}${target}`;
-    if (a.kind === 'pair') return `kombinaci 2 karet (${cardName(a.card_types[0])})${target}`;
-    if (a.kind === 'triple') return `kombinaci 3 karet${target} a chce kartu ${cardName(a.named_type)}`;
+    if (a.kind === 'pair') return `kombinaci 2× ${cardName(a.card_types[0])}${target}`;
+    if (a.kind === 'triple') return `kombinaci 3× ${cardName(a.card_types[0])}${target} a chce kartu ${cardName(a.named_type)}`;
     if (a.kind === 'five') return 'kombinaci 5 různých karet';
     return 'kartu';
+}
+
+// Popis akce pro průběh hry (štítky karet a jména)
+function actionParts(a) {
+    const target = a.target_name ? [' → ', { player: a.target_name }] : [];
+    if (a.kind === 'card') return [{ card: a.card_type }, ...target];
+    if (a.kind === 'pair') return ['kombinaci 2× ', { card: a.card_types[0] }, ...target];
+    if (a.kind === 'triple') return ['kombinaci 3× ', { card: a.card_types[0] }, ...target, ' a chce ', { card: a.named_type }];
+    if (a.kind === 'five') return ['kombinaci 5 různých karet'];
+    return ['kartu'];
 }
 
 function describeResolution(m) {
     const a = m.action;
     if (m.cancelled) {
-        addMessage(`🚫 ${describeAction(a)} – zrušeno kartou Nené`, 'error');
-        return;
-    }
-    if (a.kind === 'card' && a.card_type === 'ATTACK' && m.next_player_name) {
-        addMessage(`⚔️ ${m.next_player_name} musí odehrát ${m.turns} ${czPlural(m.turns, 'tah', 'tahy', 'tahů')}`, 'success');
+        logEvent('danger', '🚫', ...actionParts(a), ' – zrušeno kartou ', { card: 'NOPE' });
+    } else if (a.kind === 'card' && a.card_type === 'ATTACK' && m.next_player_name) {
+        logEvent('warn', '⚔️', { player: m.next_player_name }, ` musí odehrát ${m.turns} ${czPlural(m.turns, 'tah', 'tahy', 'tahů')}`);
     } else if (a.kind === 'card' && a.card_type === 'REVERSE') {
-        addMessage(`🔄 Směr hry je teď ${m.reverse_direction ? 'dozadu' : 'dopředu'}`, 'success');
+        logEvent('other', '🔄', `Směr hry je teď ${m.reverse_direction ? 'dozadu' : 'dopředu'}`);
     } else if (a.kind === 'card' && a.card_type === 'SHUFFLE') {
-        addMessage('🔀 Balíček je zamíchaný', 'success');
+        logEvent('other', '🔀', 'Balíček je zamíchaný');
     } else if (m.transfer && m.transfer.to_id !== playerId && m.transfer.from_id !== playerId) {
-        addMessage(`🤲 ${m.transfer.to_name} bere kartu hráči ${m.transfer.from_name}`, 'success', 'other');
+        logEvent('other', '🤲', { player: m.transfer.to_name }, ' bere kartu hráči ', { player: m.transfer.from_name });
     } else if (m.missed) {
-        addMessage(`🤷 ${describeAction(a)} – bez úspěchu`, 'error');
+        logEvent('other', '🤷', ...actionParts(a), ' – bez úspěchu');
     }
 }
 
 function describeChoice(m) {
     const auto = m.auto ? ' (čas vypršel, vybráno náhodně)' : '';
-    if (m.kind === 'favor' && m.player_id !== playerId) {
-        addMessage(`🤲 ${m.player_name} dává kartu hráči ${m.to_name}${auto}`, 'success', 'other');
-    } else if (m.kind === 'defuse' && m.player_id !== playerId) {
-        addMessage(`🤫 ${m.player_name} tajně vrací koťátko do balíčku${auto}`, 'defused', 'other');
+    const mine = m.player_id === playerId;
+    if (m.kind === 'favor' && !mine) {
+        logEvent('other', '🤲', { player: m.player_name }, ' dává kartu hráči ', { player: m.to_name }, auto);
+    } else if (m.kind === 'defuse' && !mine) {
+        logEvent('other', '🤫', { player: m.player_name }, ' tajně vrací ', { card: 'EXPLODING_KITTEN' }, ` do balíčku${auto}`);
     } else if (m.kind === 'five' && m.card) {
-        addMessage(`♻️ ${m.player_name} bere z odhazovacího balíčku: ${m.card.title}${auto}`, 'success',
-            m.player_id === playerId ? 'own-public' : 'other');
+        logEvent(mine ? 'mine' : 'other', '♻️', { player: m.player_name }, ' bere z odhazovacího balíčku ',
+            { card: m.card.type, title: m.card.title }, auto);
     }
-    if (m.auto && m.player_id === playerId) addMessage('⏱️ Nestihl jsi vybrat – vybráno náhodně', 'error', 'own');
+    if (m.auto && mine) logEvent('private', '⏱️', 'Čas na výběr vypršel – vybráno náhodně');
 }
 
 // =========================================================================
@@ -449,24 +571,32 @@ function leaveRoomLocally() {
     resetCombo();
     closeModal('choice-modal');
     openChoiceKey = null;
-    stopTimers();
+    stopGameTimers();
     showScreen('lobby-browser-screen');
 }
 
 function clearSession() {
-    ['token', 'player_id', 'is_super_power'].forEach(k => sessionStorage.removeItem(k));
+    // Uloženou session prohlížeče mažeme jen pokud patří tomuto oknu
+    if (token && storageGet(localStorage, 'token') === token) {
+        storageRemove(localStorage, 'token');
+        storageRemove(localStorage, 'player_id');
+    }
+    ['token', 'player_id', 'is_super_power'].forEach(k => storageRemove(sessionStorage, k));
     token = null;
     playerId = null;
+    resumeMode = false;
     currentLobbyId = null;
     currentRoomState = null;
     currentGameState = null;
-    stopTimers();
+    closeAllModals();
+    stopGameTimers();
 }
 
 let toastTimeout = null;
 
-// Na přihlašovací obrazovce se chyba ukáže pod formulářem, jinde jako toast
-function showError(message, kind = 'error') {
+// Na přihlašovací obrazovce se chyba ukáže pod formulářem, jinde jako toast.
+// duration 0 = hláška zůstane, dokud ji nenahradí jiná.
+function showError(message, kind = 'error', duration = 4000) {
     const onLogin = visibleScreen() === 'login-screen';
     const target = onLogin ? document.getElementById('login-error') : getToast();
     if (!target) return;
@@ -474,7 +604,7 @@ function showError(message, kind = 'error') {
     target.classList.toggle('info', kind === 'info');
     target.classList.add('show');
     clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => target.classList.remove('show'), 4000);
+    if (duration > 0) toastTimeout = setTimeout(() => target.classList.remove('show'), duration);
 }
 
 function getToast() {
@@ -506,8 +636,114 @@ function escapeHtml(text) {
     return d.innerHTML;
 }
 
-function openModal(id) { document.getElementById(id)?.classList.add('show'); }
-function closeModal(id) { document.getElementById(id)?.classList.remove('show'); }
+// =========================================================================
+// Modální okna: fokus uvnitř okna, Esc zavře, pozadí je neaktivní (inert)
+// =========================================================================
+const modalStack = [];
+
+function modalEl(idOrEl) {
+    return typeof idOrEl === 'string' ? document.getElementById(idOrEl) : idOrEl;
+}
+
+function openModal(idOrEl, { onCancel = null, focus = null } = {}) {
+    const modal = modalEl(idOrEl);
+    if (!modal) return;
+    modal._onCancel = onCancel;
+    if (!modalStack.includes(modal)) {
+        modal._returnFocus = document.activeElement;
+        modalStack.push(modal);
+    }
+    modal.classList.add('show');
+    updateModalInert();
+    const target = focus || modal.querySelector('button:not([disabled]), [tabindex="0"], input, select');
+    if (target) setTimeout(() => target.focus(), 0);
+}
+
+function closeModal(idOrEl) {
+    const modal = modalEl(idOrEl);
+    if (!modal) return;
+    modal.classList.remove('show');
+    const idx = modalStack.indexOf(modal);
+    if (idx === -1) return;
+    modalStack.splice(idx, 1);
+    updateModalInert();
+    const back = modal._returnFocus;
+    modal._returnFocus = null;
+    if (back && typeof back.focus === 'function' && document.contains(back)) back.focus();
+}
+
+function cancelModal(modal) {
+    if (modal?._onCancel) modal._onCancel();
+    else closeModal(modal);
+}
+
+function closeAllModals() {
+    [...modalStack].reverse().forEach(m => cancelModal(m));
+}
+
+function updateModalInert() {
+    const container = document.querySelector('.container');
+    if (container) container.inert = modalStack.length > 0;
+    document.querySelectorAll('.modal').forEach(m => {
+        // Aktivní je jen nejvrchnější okno
+        m.inert = modalStack.length > 0 && m !== modalStack[modalStack.length - 1];
+    });
+}
+
+function initModals() {
+    document.querySelectorAll('.modal').forEach(modal => {
+        modal.addEventListener('click', (e) => { if (e.target === modal) cancelModal(modal); });
+    });
+    document.addEventListener('keydown', (e) => {
+        const top = modalStack[modalStack.length - 1];
+        if (!top) return;
+        if (e.key === 'Escape') {
+            e.preventDefault();
+            cancelModal(top);
+        } else if (e.key === 'Tab') {
+            const focusable = [...top.querySelectorAll('button:not([disabled]), [href], input, select, [tabindex="0"]')]
+                .filter(el => el.offsetParent !== null);
+            if (!focusable.length) return;
+            const first = focusable[0];
+            const last = focusable[focusable.length - 1];
+            if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+            else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            else if (!top.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+        }
+    });
+}
+
+// Potvrzovací dialog místo nativního confirm(). Vrací Promise<boolean>,
+// případně null, pokud dialog nahradil novější dotaz (volající pak nic nedělá).
+function showConfirm({ title = 'Potvrzení', message = '', okText = 'Ano', cancelText = 'Zrušit', danger = false } = {}) {
+    return new Promise(resolve => {
+        const modal = document.getElementById('confirm-modal');
+        const okBtn = document.getElementById('confirm-ok-btn');
+        const cancelBtn = document.getElementById('confirm-cancel-btn');
+        if (!modal || !okBtn || !cancelBtn) { resolve(false); return; }
+        if (modal._resolve) modal._resolve(null);
+
+        setText('confirm-title', title);
+        setText('confirm-message', message);
+        okBtn.textContent = okText;
+        cancelBtn.textContent = cancelText;
+        okBtn.className = danger ? 'btn-danger' : 'btn-primary';
+
+        const finish = (result) => {
+            if (modal._resolve !== finish) return;
+            modal._resolve = null;
+            okBtn.onclick = null;
+            cancelBtn.onclick = null;
+            closeModal(modal);
+            resolve(result);
+        };
+        modal._resolve = finish;
+        okBtn.onclick = () => finish(true);
+        cancelBtn.onclick = () => finish(false);
+        openModal(modal, { onCancel: () => finish(false), focus: danger ? cancelBtn : okBtn });
+    });
+}
+
 
 // =========================================================================
 // Seznam místností
@@ -521,7 +757,7 @@ function updateLobbyBrowser(lobbies) {
         return;
     }
     const statusMap = { waiting: 'Čeká na hráče', playing: 'Probíhá hra', finished: 'Hra skončila' };
-    const isSuperPower = sessionStorage.getItem('is_super_power') === 'true';
+    const isSuperPower = storageGet(sessionStorage, 'is_super_power') === 'true';
     lobbies.forEach(lobby => {
         const waiting = lobby.status === 'waiting';
         const full = lobby.player_count >= lobby.max_players;
@@ -541,9 +777,13 @@ function updateLobbyBrowser(lobbies) {
         div.querySelector('.lobby-join-btn').addEventListener('click', () => {
             send({ type: 'join_lobby', lobby_id: lobby.lobby_id, spectate: !canJoin });
         });
-        div.querySelector('.btn-delete-lobby')?.addEventListener('click', (e) => {
+        div.querySelector('.btn-delete-lobby')?.addEventListener('click', async (e) => {
             e.stopPropagation();
-            if (confirm(`Smazat místnost "${lobby.name}"?`)) send({ type: 'delete_lobby', lobby_id: lobby.lobby_id });
+            const ok = await showConfirm({
+                title: 'Smazat místnost?', message: `Místnost „${lobby.name}“ zmizí a hráči v ní skončí.`,
+                okText: 'Smazat', cancelText: 'Nechat', danger: true,
+            });
+            if (ok) send({ type: 'delete_lobby', lobby_id: lobby.lobby_id });
         });
         list.appendChild(div);
     });
@@ -552,7 +792,7 @@ function updateLobbyBrowser(lobbies) {
 function acceptInvite(lobbies) {
     const room = pendingInvite;
     pendingInvite = null;
-    sessionStorage.removeItem('invite_room');
+    storageRemove(sessionStorage, 'invite_room');
     document.getElementById('invite-hint')?.classList.add('hidden');
     if (currentLobbyId) return;
     const lobby = lobbies.find(l => l.lobby_id === room);
@@ -578,6 +818,7 @@ function updateLobby(room) {
             const me = player.player_id === playerId ? ' <span class="me-tag">(ty)</span>' : '';
             let status = player.ready ? '✓ Připraven' : 'Čeká…';
             if (room.status !== 'waiting') status = player.alive !== false ? 'Ve hře' : 'Vypadl';
+            if (player.connected === false) status = `📴 Odpojen(a)${reconnectBadge(player.player_id)}`;
             div.innerHTML = `<div class="player-item-left"><span class="player-name">${escapeHtml(player.name)}</span>${owner}${me}</div>
                 <span class="ready-status">${status}</span>`;
             list.appendChild(div);
@@ -639,6 +880,7 @@ function updateGame(state) {
     toggle('restart-game-btn', finished);
     toggle('leave-room-btn', finished || isSpectator || (me && !me.alive));
     toggle('draw-card-btn', playing && !isSpectator && me?.alive);
+    toggle('leave-game-btn', playing && !isSpectator && me?.alive);
     toggle('combo-btn', playing && !isSpectator && me?.alive);
     const drawBtn = document.getElementById('draw-card-btn');
     if (drawBtn) drawBtn.disabled = !myTurn || busy;
@@ -690,7 +932,7 @@ function renderPlayers(state) {
         const owner = player.player_id === state.owner_id ? ' 👑' : '';
         let status = '';
         if (!player.alive) status = '<div class="player-status dead">💀 Vybuchl(a)</div>';
-        else if (player.connected === false) status = '<div class="player-status disconnected">📴 Odpojen(a)</div>';
+        else if (player.connected === false) status = `<div class="player-status disconnected">📴 Odpojen(a)${reconnectBadge(player.player_id)}</div>`;
         else if (player.player_id === chooser) status = '<div class="player-status choosing">🤔 Vybírá…</div>';
         else if (player.player_id === state.winner_id) status = '<div class="player-status winner">🏆 Vítězství</div>';
         div.innerHTML = `
@@ -952,7 +1194,7 @@ function askTarget({ title, named = false, onPick }) {
         list.appendChild(item);
     });
     if (!list.children.length) list.innerHTML = '<p>Žádný dostupný cíl</p>';
-    openModal('target-modal');
+    openModal('target-modal', { onCancel: () => { targetRequest = null; closeModal('target-modal'); } });
 }
 
 // =========================================================================
@@ -987,7 +1229,7 @@ function renderChoice(state) {
         setText('choice-hint', 'Nikdo kromě tebe neuvidí, kam ho dáš.');
         body.appendChild(defusePicker(max));
     }
-    openModal('choice-modal');
+    openModal('choice-modal', { onCancel: () => {} });
 }
 
 function cardPicker(cards, onPick) {
@@ -1055,17 +1297,21 @@ function startTimers(state) {
     } else {
         timers.turn = null;
     }
-    if (!timerLoop) timerLoop = setInterval(tickTimers, 200);
+    ensureTimerLoop();
     tickTimers();
 }
 
-function stopTimers() {
+function ensureTimerLoop() {
+    if (!timerLoop) timerLoop = setInterval(tickTimers, 200);
+}
+
+function stopGameTimers() {
     timers.action = timers.choice = timers.turn = null;
-    if (timerLoop) clearInterval(timerLoop);
-    timerLoop = null;
+    tickTimers();
 }
 
 function tickTimers() {
+    updateReconnectCountdowns();
     const now = performance.now();
     const fraction = (t) => t && t.end ? Math.max(0, Math.min(1, (t.end - now) / (t.total * 1000))) : 0;
     const bar = document.getElementById('pending-bar');
@@ -1114,19 +1360,6 @@ function showExplosionEffect() {
     setTimeout(() => { overlay.classList.remove('active'); document.body.classList.remove('shake'); }, 1500);
 }
 
-function renderHistory() {
-    const list = document.getElementById('history-list');
-    if (!list) return;
-    list.innerHTML = '';
-    if (!gameLog.length) list.innerHTML = '<p>Zatím se nic nestalo.</p>';
-    [...gameLog].reverse().forEach(h => {
-        const row = document.createElement('div');
-        row.className = `message ${h.type} ${h.owner}`.trim();
-        row.innerHTML = `<span class="message-time">${h.time}</span><span class="message-text">${escapeHtml(h.text)}</span>`;
-        list.appendChild(row);
-    });
-}
-
 // =========================================================================
 // Ovládání
 // =========================================================================
@@ -1142,7 +1375,7 @@ function initButtons() {
         if (isAdminPage && pwd) msg.password = pwd;
         // Nové přihlášení - stará session (např. po restartu serveru) se zahodí
         clearSession();
-        if (ws) { ws.onclose = null; ws.close(); ws = null; }
+        closeSocket();
         connectWebSocket(msg);
     });
     document.getElementById('player-name')?.addEventListener('keydown', (e) => {
@@ -1162,7 +1395,7 @@ function initButtons() {
     });
     on('logout-btn', () => {
         if (ws?.readyState === WebSocket.OPEN) send({ type: 'logout' });
-        else { clearSession(); showScreen('login-screen'); }
+        else { clearSession(); closeSocket(); showScreen('login-screen'); }
     });
 
     on('ready-btn', () => send({ type: 'set_ready', ready: !isReady }));
@@ -1194,6 +1427,14 @@ function initButtons() {
     on('play-combo-btn', playCombo);
 
     on('cancel-target-btn', () => { targetRequest = null; closeModal('target-modal'); });
+    on('leave-game-btn', async () => {
+        const ok = await showConfirm({
+            title: 'Opustit hru?',
+            message: 'Ze hry vypadneš a do této partie se už nevrátíš.\nOstatní hrají dál.',
+            okText: 'Opustit hru', cancelText: 'Hrát dál', danger: true,
+        });
+        if (ok) send({ type: 'leave_room' });
+    });
     on('close-modal-btn', () => closeModal('see-future-modal'));
     on('history-btn', () => { renderHistory(); openModal('history-modal'); });
     on('close-history-btn', () => closeModal('history-modal'));
@@ -1207,12 +1448,6 @@ function initButtons() {
     document.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-theme-option]');
         if (btn) setTheme(btn.dataset.themeOption);
-    });
-    // Escape zavře informační okna (volbu ne - na tu se čeká)
-    document.addEventListener('keydown', (e) => {
-        if (e.key !== 'Escape') return;
-        ['see-future-modal', 'history-modal', 'rules-modal', 'target-modal', 'view-deck-modal'].forEach(closeModal);
-        targetRequest = null;
     });
 }
 
@@ -1229,6 +1464,8 @@ async function copyInvite() {
 
 // =========================================================================
 // Průběh hry (poslední zprávy + celá historie)
+// Části zprávy: text, { player: jméno }, { card: TYP, title? }
+// Druhy: mine, other, private (jen ty), good, danger, warn
 // =========================================================================
 function clearMessages() {
     gameLog.length = 0;
@@ -1236,16 +1473,84 @@ function clearMessages() {
     if (div) div.innerHTML = '';
 }
 
-function addMessage(text, type = '', owner = '') {
+function renderLogParts(parts) {
+    let plain = '';
+    const html = parts.flat().map(part => {
+        if (part == null || part === '') return '';
+        if (typeof part === 'string') {
+            plain += part;
+            return escapeHtml(part);
+        }
+        if (part.player !== undefined) {
+            plain += part.player;
+            return `<strong class="log-player">${escapeHtml(part.player)}</strong>`;
+        }
+        const title = part.title || cardName(part.card);
+        plain += title;
+        const type = part.card ? ` card-chip-${String(part.card).toLowerCase()}` : '';
+        return `<span class="card-chip${type}">${escapeHtml(title)}</span>`;
+    }).join('');
+    return { html, plain };
+}
+
+function logRow(entry) {
+    const row = document.createElement('div');
+    row.className = `message log-${entry.kind}`;
+    row.title = entry.plain;
+    const badge = entry.kind === 'private' ? '<span class="log-private-badge" title="Tuhle zprávu vidíš jen ty">jen ty</span>' : '';
+    row.innerHTML = `<span class="message-icon" aria-hidden="true">${escapeHtml(entry.icon || '•')}</span>
+        <span class="message-text">${entry.html}${badge}</span>
+        <span class="message-time">${entry.time}</span>`;
+    return row;
+}
+
+function logEvent(kind, icon, ...parts) {
+    const { html, plain } = renderLogParts(parts);
     const time = new Date().toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-    gameLog.push({ time, text, type, owner });
+    const entry = { kind, icon, html, plain, time };
+    gameLog.push(entry);
     if (gameLog.length > MAX_HISTORY) gameLog.shift();
     const div = document.getElementById('game-messages');
     if (!div) return;
-    const m = document.createElement('div');
-    m.className = `message ${type} ${owner}`.trim();
-    m.title = text;
-    m.innerHTML = `<span class="message-time">${time}</span><span class="message-text">${escapeHtml(text)}</span>`;
-    div.insertBefore(m, div.firstChild);
+    div.insertBefore(logRow(entry), div.firstChild);
     while (div.children.length > MAX_CHAT_MESSAGES) div.removeChild(div.lastChild);
+}
+
+function renderHistory() {
+    const list = document.getElementById('history-list');
+    if (!list) return;
+    list.innerHTML = '';
+    if (!gameLog.length) list.innerHTML = '<p>Zatím se nic nestalo.</p>';
+    [...gameLog].reverse().forEach(entry => list.appendChild(logRow(entry)));
+}
+
+// =========================================================================
+// Odpočet návratu odpojených hráčů
+// =========================================================================
+const reconnectDeadlines = {};
+
+function syncReconnectDeadlines(players) {
+    const now = performance.now();
+    players.forEach(p => {
+        if (typeof p.reconnect_seconds_left === 'number') reconnectDeadlines[p.player_id] = now + p.reconnect_seconds_left * 1000;
+        else delete reconnectDeadlines[p.player_id];
+    });
+    ensureTimerLoop();
+}
+
+function reconnectLeft(pid) {
+    const d = reconnectDeadlines[pid];
+    return d ? Math.max(0, Math.ceil((d - performance.now()) / 1000)) : null;
+}
+
+function reconnectBadge(pid) {
+    const left = reconnectLeft(pid);
+    return left == null ? '' : ` <span class="reconnect-countdown" data-reconnect-pid="${escapeHtml(pid)}">${left} s</span>`;
+}
+
+function updateReconnectCountdowns() {
+    document.querySelectorAll('[data-reconnect-pid]').forEach(el => {
+        const left = reconnectLeft(el.dataset.reconnectPid);
+        el.textContent = left == null ? '' : `${left} s`;
+    });
 }

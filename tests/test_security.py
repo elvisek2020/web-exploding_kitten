@@ -290,12 +290,11 @@ def test_connection_limit_per_ip(client, monkeypatch):
 
 
 def test_registration_limit_per_ip(client, monkeypatch):
-    """Přihlásit se a odpojit v cyklu dřív zaplnilo celý server z jedné IP."""
+    """Aktivní registrace z jedné IP jsou omezené."""
     monkeypatch.setattr(config, "MAX_REGISTRATIONS_PER_IP", 2)
-    for i in range(2):
-        with client.websocket_connect("/ws") as ws:
-            join_ok(ws, f"Bot{i}")
-    with client.websocket_connect("/ws") as ws:
+    with ExitStack() as stack:
+        open_players(client, stack, ["Bot0", "Bot1"])
+        ws = stack.enter_context(client.websocket_connect("/ws"))
         assert join(ws, "Bot2")["message"].startswith("Z této sítě je přihlášeno příliš mnoho hráčů")
 
 
@@ -384,7 +383,7 @@ def test_static_path_traversal(client):
 
 
 def test_only_token_errors_carry_auth_code(client):
-    """Klient maže session jen při code == 'auth' - jiné chyby hráče neodhlásí."""
+    """Klient maže session jen při chybě tokenu - jiné chyby hráče neodhlásí."""
     with ExitStack() as stack:
         players, lobby_id = start_game(client, stack, ["Alice", "Bob"])
         (alice, alice_id), (_, bob_id) = players
@@ -397,7 +396,9 @@ def test_only_token_errors_carry_auth_code(client):
         assert "code" not in err
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "reconnect", "token": "neplatny"})
-        assert recv_until(ws, "error")["code"] == "auth"
+        assert recv_until(ws, "error")["code"] == "invalid_token"
+        ws.send_json({"type": "reconnect"})
+        assert recv_until(ws, "error")["code"] == "token_required"
 
 
 def test_server_error_page_does_not_leak_details(monkeypatch):
@@ -467,3 +468,54 @@ def test_choice_cannot_be_made_by_other_player(client):
         bob.send_json({"type": "choose", "card_id": "nema-takovou"})
         assert recv_until(bob, "error")["message"] == "Vyber kartu ze své ruky"
         assert len(session.get_player(bob_id).hand) == 2
+
+
+def test_abandoned_registrations_do_not_block_new_players(client, monkeypatch):
+    """Přihlásit se a odpojit v cyklu dřív zaplnilo server - opuštěné registrace se uvolní."""
+    monkeypatch.setattr(config, "MAX_REGISTRATIONS_PER_IP", 2)
+    for i in range(5):
+        with client.websocket_connect("/ws") as ws:
+            join_ok(ws, f"Bot{i}")
+    assert len(state.player_registry) <= 2
+
+
+def test_name_of_abandoned_registration_can_be_reused(client):
+    with client.websocket_connect("/ws") as ws:
+        join_ok(ws, "Pepa")
+    with client.websocket_connect("/ws") as ws:
+        assert join(ws, "pepa")["type"] == "join_ok"
+
+
+def test_admin_flag_is_visible_only_to_admin_itself(client):
+    with ExitStack() as stack:
+        (admin, admin_id), (bob, bob_id) = players = open_players(client, stack, ["Admin", "Bob"], admin="Admin")
+        create_room(players)
+        bob.send_json({"type": "set_ready", "ready": True})
+        seen_by_bob = recv_until(bob, "lobby_state")
+        assert all(p["is_super_power"] is False for p in seen_by_bob["players"])
+        seen_by_admin = recv_until(admin, "lobby_state")
+        assert next(p for p in seen_by_admin["players"] if p["player_id"] == admin_id)["is_super_power"] is True
+
+
+@pytest.mark.parametrize("origin, headers, allowed", [
+    ("http://testserver", {}, True),
+    ("https://zly-web.example", {}, False),
+    ("https://hra.example.cz", {"x-forwarded-host": "hra.example.cz"}, True),
+])
+
+
+def test_same_origin_is_default(client, monkeypatch, origin, headers, allowed):
+    monkeypatch.setattr(config, "ALLOWED_ORIGINS", [])
+    with client.websocket_connect("/ws", headers={"origin": origin, **headers}) as ws:
+        if allowed:
+            assert_alive(ws)
+        else:
+            with pytest.raises(WebSocketDisconnect) as exc:
+                ws.receive_json()
+            assert exc.value.code == 4003
+
+
+def test_wildcard_origin_allows_everything(client, monkeypatch):
+    monkeypatch.setattr(config, "ALLOWED_ORIGINS", ["*"])
+    with client.websocket_connect("/ws", headers={"origin": "https://kdokoliv.example"}) as ws:
+        assert_alive(ws)

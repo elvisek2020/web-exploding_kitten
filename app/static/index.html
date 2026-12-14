@@ -47,7 +47,7 @@
                     <h2>Herní místnosti</h2>
                     <div id="lobbies-list" class="lobbies-list"></div>
                     <div class="create-lobby-form">
-                        <input type="text" id="new-lobby-name" placeholder="Název nové místnosti" maxlength="30" aria-label="Název nové místnosti">
+                        <input type="text" id="new-lobby-name" placeholder="Název nové místnosti" maxlength="22" aria-label="Název nové místnosti">
                         <button id="create-lobby-btn" class="btn-primary">Vytvořit místnost</button>
                     </div>
                     <button id="logout-btn" class="btn-secondary">Odhlásit se</button>
@@ -138,6 +138,7 @@
                         <button id="play-combo-btn" class="btn-primary hidden">Zahrát kombinaci</button>
                         <button id="restart-game-btn" class="btn-primary hidden">Začít novou hru</button>
                         <button id="leave-room-btn" class="btn-secondary hidden">Zpět do místností</button>
+                        <button id="leave-game-btn" class="btn-secondary hidden">🚪 Opustit hru</button>
                     </div>
 
                     <div class="box super-power-box admin-only hidden">
@@ -146,6 +147,8 @@
                             <button id="view-deck-btn" class="btn-secondary">Zobrazit balíček</button>
                             <button id="end-game-btn" class="btn-secondary">Ukončit hru</button>
                         </div>
+                        <p class="admin-hint">Odebrat hráče:</p>
+                        <div id="admin-players" class="super-power-actions"></div>
                     </div>
 
                     <div class="box hand-box">
@@ -249,6 +252,21 @@
             <button id="close-deck-modal-btn" class="btn-primary">Zavřít</button>
         </div>
     </div>
+
+    <!-- Potvrzovací dialog (místo nativního confirm) -->
+    <div id="confirm-modal" class="modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+        <div class="modal-content confirm-content">
+            <h3 id="confirm-title">Potvrzení</h3>
+            <p id="confirm-message" class="confirm-message"></p>
+            <div class="modal-actions">
+                <button id="confirm-cancel-btn" class="btn-secondary">Zrušit</button>
+                <button id="confirm-ok-btn" class="btn-primary">Ano</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Hlášky (chyby, stav připojení) - viditelné na všech obrazovkách -->
+    <div id="toast" class="toast" role="alert" aria-live="assertive"></div>
 
     <div id="explosion-overlay" class="explosion-overlay"></div>
 

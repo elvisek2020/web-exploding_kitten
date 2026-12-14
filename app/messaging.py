@@ -1,6 +1,7 @@
 """Odesílání zpráv klientům a skládání stavu místnosti / hry."""
 import json
 import logging
+import math
 import time
 from typing import Any, Dict, Optional
 
@@ -42,8 +43,9 @@ async def broadcast_to_lobby(lobby: Lobby, message: dict,
         try:
             await ws.send_text(override_payloads.get(pid, payload))
         except Exception as e:
+            # Spojení nevyhazovat - uklidí ho jeho vlastní smyčka (jinak by
+            # z hráče zůstal "duch" bez spojení, ale bez grace period)
             logger.warning("broadcast_to_lobby: send to %s failed: %s", pid, e)
-            state.connected_clients.pop(pid, None)
 
 
 def build_lobby_list() -> list:
@@ -75,7 +77,19 @@ def can_start(lobby: Lobby) -> bool:
             and all(p.ready for p in players))
 
 
-def room_state(lobby: Lobby) -> dict:
+def player_view(viewer_id: Optional[str], p, now: float, hide_hand: bool = True) -> dict:
+    """Hráč tak, jak ho vidí `viewer_id`: ruka jen vlastní, admin příznak jen
+    sám sobě (nebo adminovi), odpočet návratu u odpojeného hráče."""
+    d = p.to_dict(hide_hand=hide_hand,
+                  reveal_admin=viewer_id == p.player_id or state.is_admin(viewer_id))
+    if p.player_id in state.disconnected_at:
+        left = state.disconnected_at[p.player_id] + config.DISCONNECT_GRACE_SECONDS - now
+        d["reconnect_seconds_left"] = max(0, math.ceil(left))
+    return d
+
+
+def room_state(lobby: Lobby, viewer_id: Optional[str] = None, now: Optional[float] = None) -> dict:
+    now = time.time() if now is None else now
     return {
         "type": "lobby_state",
         "lobby_id": lobby.lobby_id,
@@ -83,18 +97,18 @@ def room_state(lobby: Lobby) -> dict:
         "status": lobby.session.status.value,
         "owner_id": lobby.owner_id,
         "settings": lobby.session.settings.to_dict(),
-        "players": [p.to_dict(hide_hand=True) for p in lobby.session.players],
+        "players": [player_view(viewer_id, p, now) for p in lobby.session.players],
         "spectators": [{"player_id": pid, "name": state.player_name(pid)} for pid in lobby.spectators],
         "can_start": can_start(lobby),
     }
 
 
 async def send_room_state(lobby: Lobby, target_player_id: Optional[str] = None) -> None:
-    message = room_state(lobby)
-    if target_player_id:
-        await send_to(target_player_id, message)
-    else:
-        await broadcast_to_lobby(lobby, message)
+    now = time.time()
+    targets = [target_player_id] if target_player_id else lobby.member_ids()
+    for pid in targets:
+        if pid in state.connected_clients:
+            await send_to(pid, room_state(lobby, pid, now))
 
 
 def _seconds_left(deadline: Optional[float], now: float) -> Optional[float]:
@@ -165,7 +179,7 @@ def game_state_for(lobby: Lobby, viewer_id: str, now: float) -> dict:
         "turn_seconds_left": turn_left,
         "turn_paused": bool(s.pending_action or s.pending_choice),
         "winner_id": s.winner_id,
-        "players": [p.to_dict(hide_hand=p.player_id != viewer_id) for p in s.players],
+        "players": [player_view(viewer_id, p, now, hide_hand=p.player_id != viewer_id) for p in s.players],
         "spectators": [{"player_id": pid, "name": state.player_name(pid)} for pid in lobby.spectators],
         "you_are_spectator": not is_player,
     }

@@ -11,9 +11,11 @@ services:
     restart: unless-stopped
     ports:
       - "8080:8000"
-    # Konfigurace a tajné údaje (ADMIN_PASSWORD) - viz .env.example
+    # Konfigurace a tajné údaje (ADMIN_PASSWORD, ALLOWED_ORIGINS, …) - viz .env.example.
+    # Bez .env hra běží s výchozími hodnotami a admin režim je vypnutý.
     env_file:
-      - .env
+      - path: .env
+        required: false
     environment:
       - TZ=${TZ:-Europe/Prague}
     healthcheck:

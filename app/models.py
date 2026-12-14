@@ -72,14 +72,15 @@ class Player:
     is_super_power: bool = False
     connected: bool = True
 
-    def to_dict(self, hide_hand: bool = False) -> Dict[str, Any]:
+    def to_dict(self, hide_hand: bool = False, reveal_admin: bool = False) -> Dict[str, Any]:
         result = {
             "player_id": self.player_id,
             "name": self.name,
             "alive": self.alive,
             "ready": self.ready,
             "hand_size": len(self.hand),
-            "is_super_power": self.is_super_power,
+            # Příznak admina vidí jen hráč sám o sobě, případně jiný admin
+            "is_super_power": self.is_super_power if reveal_admin else False,
             "connected": self.connected,
         }
         if not hide_hand:

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+  pull_request:
   workflow_dispatch:
 
 permissions:
@@ -41,7 +42,9 @@ jobs:
         run: pytest
 
   build:
+    # Image se sestaví a publikuje jen z main (push nebo ruční spuštění), ne z PR
     needs: test
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code

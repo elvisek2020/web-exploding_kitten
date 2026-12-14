@@ -7,8 +7,8 @@ from typing import Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket
 
-from . import config, connections, game_flow, game_logic, state
-from .messaging import (broadcast_lobby_list, broadcast_to_lobby, can_start, send_game_state,
+from . import config, connections, game_flow, state
+from .messaging import (broadcast_lobby_list, broadcast_to_lobby, send_game_state,
                         send_lobby_list_to, send_room_state, send_to)
 from .models import TURN_TIME_OPTIONS, CardType, GameStatus, Lobby, Player, RoomSettings
 from .security import (admin_locked_out, check_admin_password, clean_text, record_admin_failure,
@@ -77,11 +77,6 @@ async def handle_join(conn: Conn, data: dict):
     raw_password = data.get("password")
     password = raw_password.strip() if isinstance(raw_password, str) else ""
 
-    if len(state.player_registry) >= config.MAX_REGISTERED_PLAYERS:
-        raise ClientError("Server je plný, zkuste to později")
-    if state.registrations_from_ip(conn.ip) >= config.MAX_REGISTRATIONS_PER_IP:
-        logger.warning("Rejected join: registration limit for %s", conn.ip)
-        raise ClientError("Z této sítě je přihlášeno příliš mnoho hráčů, zkuste to později")
     if not name:
         raise ClientError("Jméno je povinné")
     if len(name) > config.MAX_PLAYER_NAME_LENGTH:
@@ -101,14 +96,29 @@ async def handle_join(conn: Conn, data: dict):
         state.admin_failures.pop(conn.ip, None)
         is_super_power = True
 
-    if name.lower() in (i["name"].lower() for i in state.player_registry.values()):
-        raise ClientError("Jméno je již obsazené")
+    # Jméno drží jen aktivní hráči - opuštěnou registraci (bez spojení a mimo
+    # místnost) může převzít nový hráč
+    owner = next((pid for pid, i in state.player_registry.items()
+                  if i["name"].lower() == name.lower()), None)
+    if owner:
+        if state.is_stale_registration(owner, state.player_registry[owner]):
+            state.drop_registration(owner)
+        else:
+            raise ClientError("Jméno je již obsazené")
+    if (state.registrations_from_ip(conn.ip) >= config.MAX_REGISTRATIONS_PER_IP
+            and not state.evict_oldest_stale_registration(ip=conn.ip)):
+        logger.warning("Rejected join: registration limit for %s", conn.ip)
+        raise ClientError("Z této sítě je přihlášeno příliš mnoho hráčů, zkuste to později")
+    if (len(state.player_registry) >= config.MAX_REGISTERED_PLAYERS
+            and not state.evict_oldest_stale_registration()):
+        raise ClientError("Server je plný, zkuste to později")
 
     player_id = secrets.token_hex(16)
     token = secrets.token_urlsafe(32)
+    now = time.time()
     state.player_registry[player_id] = {
         "name": name, "token": token, "is_super_power": is_super_power,
-        "token_created_at": time.time(), "lobby_id": None, "ip": conn.ip,
+        "token_created_at": now, "last_seen": now, "lobby_id": None, "ip": conn.ip,
     }
     state.token_map[token] = player_id
     state.connected_clients[player_id] = conn.ws
@@ -122,24 +132,43 @@ async def handle_join(conn: Conn, data: dict):
 
 
 async def handle_reconnect(conn: Conn, data: dict):
-    if conn.player_id:
-        # Přepnutí identity na živém spojení by osiřelo původního hráče
-        raise ClientError("Již jste přihlášeni")
     token = str_field(data, "token")
     if not token:
-        raise ClientError("Token je povinný", code="auth")
+        raise ClientError("Token je povinný", code=config.ERR_TOKEN_REQUIRED)
     player_id = state.token_map.get(token)
     info = state.player_registry.get(player_id) if player_id else None
     if not info:
-        raise ClientError("Neplatný token", code="auth")
+        raise ClientError("Neplatný token", code=config.ERR_INVALID_TOKEN)
+    if conn.player_id and conn.player_id != player_id:
+        # Přepnutí identity na živém spojení by osiřelo původního hráče
+        raise ClientError("Již jste přihlášeni")
     if connections.token_expired(info):
-        raise ClientError("Token vypršel, přihlaš se znovu", code="auth")
+        raise ClientError("Token vypršel, přihlaš se znovu", code=config.ERR_TOKEN_EXPIRED)
+
+    old_ws = state.connected_clients.get(player_id)
+    if data.get("resume") is True and old_ws is not None and old_ws is not conn.ws:
+        # Obnovení po restartu prohlížeče, ale hráč hraje v jiném okně -
+        # bez výslovného souhlasu ho nepřebírat
+        await conn.ws.send_json({"type": "error", "code": config.ERR_SESSION_ACTIVE,
+                                 "message": "Tvoje hra je otevřená v jiném okně",
+                                 "player_name": info["name"]})
+        return
 
     conn.player_id = player_id
     state.connected_clients[player_id] = conn.ws
-    state.player_last_activity[player_id] = time.time()
+    if old_ws is not None and old_ws is not conn.ws:
+        # Hráče nesmí ovládat dvě spojení najednou - starší se zavře
+        # (klient podle kódu pozná, že se nemá znovu připojovat)
+        logger.info("Closing superseded connection of player %s", player_id)
+        try:
+            await old_ws.close(code=config.WS_CLOSE_REPLACED)
+        except Exception:
+            pass
+    now = time.time()
+    state.player_last_activity[player_id] = now
     state.disconnected_at.pop(player_id, None)
     info.pop("disconnected_at", None)
+    info["last_seen"] = now
     info["ip"] = conn.ip
     logger.info("Player reconnected: %s (id=%s)", info["name"], player_id)
     await conn.ws.send_json({"type": "reconnect_ok", "player_id": player_id, "name": info["name"],
@@ -151,16 +180,20 @@ async def handle_reconnect(conn: Conn, data: dict):
         await send_lobby_list_to(player_id)
         return
     player = lobby.session.get_player(player_id)
+    s = lobby.session
     if player:
+        was_disconnected = not player.connected
         player.connected = True
-        s = lobby.session
+        if was_disconnected and s.status != GameStatus.WAITING:
+            await broadcast_to_lobby(lobby, {"type": "player_reconnected", "player_id": player_id,
+                                             "player_name": player.name})
         if (s.status == GameStatus.PLAYING and s.current_player_id == player_id
                 and not s.pending_action and not s.pending_choice):
-            game_flow.start_clock(s, time.time())
+            game_flow.start_clock(s, now)
     await conn.ws.send_json({"type": "lobby_joined", "lobby_id": lobby.lobby_id,
                              "lobby_name": lobby.name, "spectator": player is None})
     await send_room_state(lobby)
-    if lobby.session.status != GameStatus.WAITING:
+    if s.status != GameStatus.WAITING:
         await send_game_state(lobby)
 
 
@@ -195,7 +228,7 @@ async def handle_create_lobby(conn: Conn, data: dict):
     if state.lobbies_from_ip(conn.ip) >= config.MAX_LOBBIES_PER_IP:
         raise ClientError(f"Z této sítě lze založit nejvýše {config.MAX_LOBBIES_PER_IP} místnosti")
 
-    name = clean_text(data.get("name")) or f"Místnost {len(state.lobbies) + 1}"
+    name = clean_text(data.get("name")) or state.default_lobby_name()
     name = name[:config.MAX_LOBBY_NAME_LENGTH].strip()
     lobby_id = secrets.token_hex(4)
     while lobby_id in state.lobbies:
@@ -269,11 +302,7 @@ async def handle_set_ready(conn: Conn, data: dict):
     player.ready = bool(data.get("ready", False))
     _touch(lobby)
     await send_room_state(lobby)
-    if can_start(lobby):
-        game_logic.initialize_game(s, game_flow.rng)
-        game_flow.start_clock(s, time.time())
-        await send_game_state(lobby)
-        await broadcast_lobby_list()
+    await game_flow.maybe_start_game(lobby)
 
 
 async def handle_update_settings(conn: Conn, data: dict):
@@ -380,15 +409,11 @@ async def handle_remove_player(conn: Conn, data: dict):
         raise ClientError("Hráč nenalezen")
     if target.is_super_power:
         raise ClientError("Nelze odebrat admina")
-    game_flow.remove_member(lobby, target_id)
-    tinfo = state.player_registry.get(target_id)
-    if tinfo:
-        tinfo["lobby_id"] = None
     await send_to(target_id, {"type": "you_were_removed",
                               "message": "Byli jste odebráni z místnosti administrátorem"})
     await broadcast_to_lobby(lobby, {"type": "player_removed", "player_id": target_id,
                                      "player_name": target.name})
-    await game_flow.after_membership_change(lobby)
+    await connections.leave_lobby(target_id, reason="removed")
 
 
 async def handle_view_deck(conn: Conn, data: dict):

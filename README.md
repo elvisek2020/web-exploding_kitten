@@ -25,7 +25,7 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 **Rozhraní**
 - ✅ Výrazné upozornění „Jsi na tahu!“ se zvukem, vibrací a blikajícím titulkem záložky
 - ✅ Stůl s dobíracím a odhazovacím balíčkem (naposledy zahraná karta), počtem koťátek a šancí na výbuch
-- ✅ Průběh hry s posledními tahy a celou historií
+- ✅ Průběh hry s ikonami, jmény a barevnými štítky karet (soukromé zprávy označené „jen ty“) a celou historií
 - ✅ Pozvánka odkazem přímo do místnosti
 - ✅ Okno „Jak hrát“ s pravidly a popisem karet
 - ✅ Světlý / tmavý režim (podle systému nebo ručně), vypnutí zvuku
@@ -33,7 +33,9 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 - ✅ Responzivní design pro mobil i desktop, ovládání dotykem
 
 **Provoz a bezpečnost**
-- ✅ Reconnect pomocí tokenu – po výpadku spojení se hráč vrátí do rozehrané hry (grace period 120 s)
+- ✅ Návrat po výpadku – při reloadu, pádu nebo zavření prohlížeče hráč zůstává v místnosti 15 s (ostatní vidí odpočet) a vrátí se přímo do rozehrané hry; po znovuotevření prohlížeče se hra nabídne k obnovení
+- ✅ Převzetí hry z jiného okna nebo záložky (starší okno se odpojí), tlačítko „Opustit hru“
+- ✅ Vlastní potvrzovací dialogy (Esc, fokus, neaktivní pozadí) místo `confirm()`
 - ✅ Admin režim „Super Power“ (`/super_power`) – balíček, odebrání hráče, ukončení hry, smazání místnosti (jen s nastaveným `ADMIN_PASSWORD`, ochrana proti hádání hesla)
 - ✅ Tajné informace (karty z Pohlédni do budoucnosti, předané karty, pozice vráceného koťátka, pořadí balíčku) dostává jen hráč, kterému patří
 - ✅ Limity spojení, zpráv, registrací a místností na IP, Content-Security-Policy
@@ -142,6 +144,10 @@ docker compose up -d
 
 Kontejner běží pod neprivilegovaným uživatelem (UID 1000) a má healthcheck na `GET /health`.
 
+#### Admin heslo
+
+Heslo pro admin režim Super Power se nastavuje **jen přes proměnnou prostředí** `ADMIN_PASSWORD` – v kódu žádné výchozí heslo není. Bez nastaveného hesla je admin režim vypnutý. Doporučená cesta je soubor `.env` vedle `docker-compose.yml` (viz `.env.example`); `.env` je v `.gitignore` i `.dockerignore`, takže se nedostane do repozitáře ani do image. Po 5 neúspěšných pokusech z jedné IP se admin přihlášení na 15 minut zablokuje.
+
 #### Konfigurace (proměnné prostředí)
 
 | Proměnná | Výchozí | Význam |
@@ -151,20 +157,21 @@ Kontejner běží pod neprivilegovaným uživatelem (UID 1000) a má healthcheck
 | `ADMIN_MAX_FAILED_ATTEMPTS` | `5` | Počet chybných pokusů o admin heslo z jedné IP, po kterém se přihlášení admina zablokuje |
 | `ADMIN_LOCKOUT_SECONDS` | `900` | Jak dlouho blokace admin přihlášení trvá |
 | `LOG_LEVEL` | `INFO` | Úroveň logování (`DEBUG`, `INFO`, `WARNING`, `ERROR`, `CRITICAL`) |
-| `ALLOWED_ORIGINS` | `*` | Povolené originy pro CORS a WebSocket (čárkami oddělený seznam). **V produkci nastavte konkrétní doménu**, wildcard umožňuje připojení z libovolného webu. |
-| `TOKEN_EXPIRY_SECONDS` | `3600` | Platnost reconnect tokenu (0 = bez expirace) |
-| `DISCONNECT_GRACE_SECONDS` | `120` | Jak dlouho po výpadku spojení zůstává hráč v běžící hře (čeká se na reconnect) |
+| `ALLOWED_ORIGINS` | – | Povolené originy pro CORS a WebSocket (čárkami oddělený seznam). Nenastavené = jen stejná doména, na které hra běží (porovnává se s `Host`, resp. `X-Forwarded-Host`). Pokud reverse proxy hlavičku `Host` přepisuje, nastavte konkrétní doménu. `*` = libovolný web |
+| `TOKEN_EXPIRY_SECONDS` | `3600` | Platnost reconnect tokenu od poslední aktivity hráče (0 = bez expirace) |
+| `DISCONNECT_GRACE_SECONDS` | `15` | Jak dlouho po výpadku spojení zůstává hráč v místnosti/hře (ostatní vidí odpočet), pak vypadne |
 | `WS_HEARTBEAT_TIMEOUT` | `45` | Po kolika sekundách bez ping zprávy se spojení považuje za mrtvé |
 | `WS_AUTH_TIMEOUT` | `60` | Do kolika sekund se musí nové spojení přihlásit, jinak se zavře |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | IP reverse proxy, jejímž `X-Forwarded-For` hlavičkám server věří (nutné za proxy, jinak limity počítají všechny hráče jako jednu IP) |
 | `MAX_CONNECTIONS_PER_IP` | `10` | Max. souběžných WebSocket spojení z jedné IP |
-| `MAX_REGISTRATIONS_PER_IP` | `10` | Max. přihlášených hráčů z jedné IP (registrace přežívá krátké odpojení) |
+| `MAX_REGISTRATIONS_PER_IP` | = `MAX_CONNECTIONS_PER_IP` | Max. přihlášených hráčů z jedné IP (opuštěné registrace se uvolňují automaticky) |
+| `REGISTRY_DISCONNECT_TTL` | `300` | Po kolika sekundách se uklidí registrace odpojeného hráče mimo místnost |
 | `MAX_LOBBIES_PER_IP` | `3` | Max. místností založených z jedné IP |
 | `RATE_LIMIT_PER_SECOND` | `10` | Max. zpráv za sekundu z jedné IP |
 | `MAX_LOBBIES` | `10` | Max. počet místností |
 | `MAX_REGISTERED_PLAYERS` | `200` | Strop registrovaných hráčů (ochrana paměti) |
 | `MAX_PLAYER_NAME_LENGTH` | `20` | Max. délka jména hráče |
-| `MAX_LOBBY_NAME_LENGTH` | `30` | Max. délka názvu místnosti |
+| `MAX_LOBBY_NAME_LENGTH` | `22` | Max. délka názvu místnosti |
 | `LOBBY_INACTIVITY_TIMEOUT` | `1800` | Po kolika sekundách neaktivity se místnost smaže |
 | `TURN_TIMEOUT_SECONDS` | `60` | Výchozí časový limit tahu pro nové místnosti (0 = bez limitu; místnost si ho může změnit) |
 | `NOPE_WINDOW_SECONDS` | `4` | Jak dlouho čeká zahraná karta na Nené (0 = provede se hned) |
@@ -217,7 +224,8 @@ Aplikace je postavena jako **real-time multiplayer hra** s následujícími char
 - **State-less frontend**: Frontend pouze zobrazuje stav přijatý ze serveru
 - **Server-side validace**: Veškerá herní logika a validace probíhá na serveru
 - **In-memory storage**: Všechna data jsou uložena v RAM (žádná databáze)
-- **Reconnect s grace period**: Hráč odpojený během hry zůstává v session po dobu `DISCONNECT_GRACE_SECONDS`; ostatním se zobrazuje jako "Odpojen". Po návratu pokračuje ve hře, po vypršení je ze hry odstraněn.
+- **Reconnect s grace period**: Hráč, kterému spadne spojení, zůstává v místnosti po dobu `DISCONNECT_GRACE_SECONDS`; ostatním se zobrazuje jako „Odpojen(a)“ s odpočtem. Je-li na tahu, po `DISCONNECT_GRACE_SECONDS`/`DISCONNECTED_TURN_SECONDS` se za něj lízne nebo vypadne, takže hra nestojí. Token je uložený i v `localStorage`, takže se hráč vrátí i po zavření nebo pádu prohlížeče (pokud je hra otevřená v jiném okně, nabídne se její převzetí).
+- **Soukromé informace jen dotčeným hráčům**: karty z Pohlédni do budoucnosti, předané karty a pozici vráceného koťátka vidí jen zúčastnění; pořadí balíčku se klientům neposílá.
 
 ### Technický stack
 
@@ -286,7 +294,7 @@ web-exploding_kitten/
 | `type` | Pole | Význam |
 |---|---|---|
 | `join` | `name`, `password`? | Přihlášení (heslo jen pro Super Power) |
-| `reconnect` | `token` | Návrat po výpadku spojení |
+| `reconnect` | `token`, `resume`? | Návrat po výpadku spojení; `resume: true` = obnovení po restartu prohlížeče (když hráč hraje v jiném okně, server vrátí `session_active` místo převzetí) |
 | `logout` | – | Odhlášení |
 | `list_lobbies` | – | Seznam místností |
 | `create_lobby` | `name` | Založení místnosti |
@@ -310,7 +318,10 @@ web-exploding_kitten/
 | `action_pending`, `nope_played`, `action_resolved` | Zahraná karta, Nené, vyhodnocení |
 | `see_future`, `card_received`, `card_lost`, `kitten_placed`, `card_drawn` | Soukromé zprávy jen pro dotčeného hráče |
 | `choice_resolved`, `auto_draw`, `player_died`, `exploding_kitten_defused`, `game_end` | Události hry |
-| `error` | Chyba; `code: "auth"` znamená neplatný token (klient se odhlásí) |
+| `player_disconnected`, `player_reconnected`, `player_left` | Výpadek, návrat a odchod hráče (`reason`: `left`, `timeout`, `disconnected`) |
+| `error` | Chyba; `code` `token_required` / `invalid_token` / `token_expired` = neplatná session (klient se odhlásí), `session_active` = hra je otevřená v jiném okně |
+
+WebSocket close kódy: `4000` spojení ztraceno, `4001` hru převzalo jiné okno (klient se znovu nepřipojuje), `4003` nepovolený origin, `4008` nepřihlášeno včas, `4029` moc spojení z jedné IP.
 
 ### 💻 Vývoj
 
@@ -344,7 +355,7 @@ Bez lokálního Pythonu 3.12 lze testy spustit v kontejneru:
 docker run --rm -v "$PWD":/src -w /src python:3.12-slim sh -c "pip install -q -r requirements-dev.txt && pytest -p no:cacheprovider"
 ```
 
-- **Multiplayer ručně**: Otevřete aplikaci ve více prohlížečích nebo anonymních oknech
+- **Multiplayer ručně**: Otevřete aplikaci ve více prohlížečích nebo anonymních oknech (nová záložka téhož prohlížeče nabídne převzetí už přihlášeného hráče – zvolte „Nový hráč“)
 - **Logy**: Sledujte serverové logy pomocí `docker logs vybusna-kotatka -f`
 
 #### Debugging

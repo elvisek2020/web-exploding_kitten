@@ -2,7 +2,10 @@
 import time
 from contextlib import ExitStack
 
-from app import config, game_flow, main, state
+import pytest
+from starlette.websockets import WebSocketDisconnect
+
+from app import config, connections, game_flow, main, state
 from app.models import CardType
 from tests.helpers import (
     assert_alive, card, create_room, join, join_ok, open_players, recv_until,
@@ -116,10 +119,14 @@ def test_reconnect_with_expired_token(client, monkeypatch):
     monkeypatch.setattr(config, "TOKEN_EXPIRY_SECONDS", 10)
     with client.websocket_connect("/ws") as ws:
         resp = join_ok(ws, "Alice")
-    state.player_registry[resp["player_id"]]["token_created_at"] -= 60
+    info = state.player_registry[resp["player_id"]]
+    info["token_created_at"] -= 60
+    info["last_seen"] -= 60
     with client.websocket_connect("/ws") as ws:
         ws.send_json({"type": "reconnect", "token": resp["token"]})
-        assert recv_until(ws, "error")["message"] == "Token vypršel, přihlaš se znovu"
+        error = recv_until(ws, "error")
+        assert error["message"] == "Token vypršel, přihlaš se znovu"
+        assert error["code"] == "token_expired"
 
 
 def test_reconnect_returns_player_to_running_game(client):
@@ -441,3 +448,131 @@ def test_spectator_takes_seat_after_restart(client):
             room = recv_until(viewer, "lobby_state")
         assert viewer_id in [p["player_id"] for p in room["players"]]
         assert room["spectators"] == []
+
+
+def test_token_expiry_is_counted_from_last_activity(client, monkeypatch):
+    monkeypatch.setattr(config, "TOKEN_EXPIRY_SECONDS", 10)
+    with client.websocket_connect("/ws") as ws:
+        resp = join_ok(ws, "Alice")
+        state.player_registry[resp["player_id"]]["token_created_at"] -= 60
+        assert_alive(ws)  # aktivita posune platnost tokenu
+    with client.websocket_connect("/ws") as ws:
+        ws.send_json({"type": "reconnect", "token": resp["token"]})
+        assert recv_until(ws, "reconnect_ok")["player_id"] == resp["player_id"]
+
+
+def test_reconnect_from_another_window_replaces_old_connection(client):
+    with ExitStack() as stack:
+        first = stack.enter_context(client.websocket_connect("/ws"))
+        resp = join_ok(first, "Alice")
+        second = stack.enter_context(client.websocket_connect("/ws"))
+        second.send_json({"type": "reconnect", "token": resp["token"]})
+        recv_until(second, "reconnect_ok")
+        with pytest.raises(WebSocketDisconnect) as exc:
+            first.receive_json()
+        assert exc.value.code == 4001
+        assert state.connected_clients[resp["player_id"]] is not None
+        assert_alive(second)
+
+
+def test_resume_after_browser_restart_is_refused_while_session_is_active(client):
+    with ExitStack() as stack:
+        first = stack.enter_context(client.websocket_connect("/ws"))
+        resp = join_ok(first, "Alice")
+        second = stack.enter_context(client.websocket_connect("/ws"))
+        second.send_json({"type": "reconnect", "token": resp["token"], "resume": True})
+        error = recv_until(second, "error")
+        assert error["code"] == "session_active" and error["player_name"] == "Alice"
+        assert_alive(first)
+
+
+def test_page_reload_in_waiting_room_keeps_player_in_room(client):
+    with ExitStack() as stack:
+        players = open_players(client, stack, ["Alice"])
+        bob_cm = client.websocket_connect("/ws")
+        bob = bob_cm.__enter__()
+        bob_resp = join_ok(bob, "Bob")
+        lobby_id = create_room(players + [(bob, bob_resp["player_id"])])
+        bob_cm.__exit__(None, None, None)
+        room = recv_until(players[0][0], "lobby_state")
+        bob_view = next(p for p in room["players"] if p["name"] == "Bob")
+        assert bob_view["connected"] is False and bob_view["reconnect_seconds_left"] > 0
+        bob = stack.enter_context(client.websocket_connect("/ws"))
+        bob.send_json({"type": "reconnect", "token": bob_resp["token"]})
+        assert recv_until(bob, "lobby_joined")["lobby_id"] == lobby_id
+
+
+def test_player_who_does_not_return_is_removed_after_grace(client):
+    with ExitStack() as stack:
+        players = open_players(client, stack, ["Alice", "Cyril"])
+        bob_cm = client.websocket_connect("/ws")
+        bob = bob_cm.__enter__()
+        bob_resp = join_ok(bob, "Bob")
+        lobby_id = create_room(players + [(bob, bob_resp["player_id"])])
+        for ws in (players[0][0], players[1][0], bob):
+            ws.send_json({"type": "set_ready", "ready": True})
+        for ws in (players[0][0], players[1][0], bob):
+            recv_until(ws, "game_state")
+        bob_cm.__exit__(None, None, None)
+        assert recv_until(players[0][0], "player_disconnected")["grace_seconds"] == config.DISCONNECT_GRACE_SECONDS
+        client.portal.call(connections.process_heartbeats, time.time() + config.DISCONNECT_GRACE_SECONDS + 1)
+        left = recv_until(players[0][0], "player_left")
+        assert left["player_name"] == "Bob" and left["reason"] == "timeout"
+        assert session_of(lobby_id).get_player(bob_resp["player_id"]) is None
+
+
+def test_winner_is_announced_when_last_opponent_times_out(client):
+    with ExitStack() as stack:
+        players = open_players(client, stack, ["Alice"])
+        bob_cm = client.websocket_connect("/ws")
+        bob = bob_cm.__enter__()
+        bob_resp = join_ok(bob, "Bob")
+        create_room(players + [(bob, bob_resp["player_id"])])
+        for ws in (players[0][0], bob):
+            ws.send_json({"type": "set_ready", "ready": True})
+        for ws in (players[0][0], bob):
+            recv_until(ws, "game_state")
+        bob_cm.__exit__(None, None, None)
+        client.portal.call(connections.process_heartbeats, time.time() + config.DISCONNECT_GRACE_SECONDS + 1)
+        assert recv_until(players[0][0], "game_end")["winner_name"] == "Alice"
+
+
+def test_game_starts_when_last_unready_player_leaves(client):
+    with ExitStack() as stack:
+        (alice, _), (bob, _), (cyril, _) = players = open_players(client, stack, ["Alice", "Bob", "Cyril"])
+        create_room(players)
+        alice.send_json({"type": "set_ready", "ready": True})
+        bob.send_json({"type": "set_ready", "ready": True})
+        recv_until(alice, "lobby_state")
+        cyril.send_json({"type": "leave_room"})
+        assert recv_until(alice, "game_state")["status"] == "playing"
+
+
+def test_default_lobby_names_are_unique(client):
+    with ExitStack() as stack:
+        (a, _), (b, _) = open_players(client, stack, ["Alice", "Bob"])
+        a.send_json({"type": "create_lobby", "name": ""})
+        b.send_json({"type": "create_lobby", "name": ""})
+        names = {recv_until(a, "lobby_joined")["lobby_name"], recv_until(b, "lobby_joined")["lobby_name"]}
+        assert names == {"Místnost 1", "Místnost 2"}
+
+
+def test_admin_can_remove_player_during_game(client):
+    with ExitStack() as stack:
+        players, lobby_id = start_game(client, stack, ["Admin", "Bob", "Cyril"], admin="Admin")
+        (admin, _), (bob, bob_id), (cyril, _) = players
+        admin.send_json({"type": "remove_player", "target_player_id": bob_id})
+        assert recv_until(bob, "you_were_removed")
+        assert recv_until(cyril, "player_removed")["player_name"] == "Bob"
+        assert session_of(lobby_id).get_player(bob_id) is None
+        assert session_of(lobby_id).status.value == "playing"
+
+
+def test_winner_is_announced_when_player_on_turn_leaves(client):
+    with ExitStack() as stack:
+        players, lobby_id = start_game(client, stack, ["Alice", "Bob"])
+        (alice, alice_id), (bob, bob_id) = players
+        rig_turn(session_of(lobby_id), bob_id, [])
+        bob.send_json({"type": "leave_room"})
+        end = recv_until(alice, "game_end")
+        assert end["winner_id"] == alice_id
