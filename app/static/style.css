@@ -115,14 +115,6 @@ header h1 {
     border-color: var(--color-primary);
 }
 
-.version-info {
-    text-align: center;
-    margin-top: 20px;
-    font-size: 0.85em;
-    color: var(--color-text-muted);
-    opacity: 0.7;
-}
-
 /* Lobby Browser */
 .lobby-browser-box {
     min-width: 500px;
@@ -1537,25 +1529,248 @@ input, select {
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
 }
 
-/* Přihlášení */
+/* ── Úvodní stránka: jméno nahoře, pod ním karty se způsoby hry ── */
+/* Ukotveno nahoru: chybová hláška pod kartami pak neposouvá karty pod kurzorem */
+#login-screen {
+    align-items: flex-start;
+    min-height: 0;
+}
+
+.login-panel {
+    width: min(1000px, 100%);
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+}
+
+.login-name {
+    align-self: center;
+    width: min(440px, 100%);
+    background: rgba(255, 255, 255, 0.96);
+    border: 2px solid transparent;
+    border-radius: 16px;
+    padding: 18px 22px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    text-align: center;
+    transition: border-color 0.2s;
+}
+
+.login-name label {
+    display: block;
+    margin-bottom: 10px;
+    font-size: 1.1em;
+    font-weight: 700;
+    color: var(--color-heading);
+}
+
+.login-name input {
+    width: 100%;
+    padding: 12px 14px;
+    font-size: 16px;
+    text-align: center;
+    border: 2px solid var(--color-border);
+    border-radius: 10px;
+    outline: none;
+    transition: border-color 0.2s, box-shadow 0.2s;
+}
+
+.login-name input + input { margin-top: 10px; }
+
+.login-name input:focus {
+    border-color: var(--color-primary);
+    box-shadow: 0 0 0 3px var(--color-primary-soft);
+}
+
+/* Klik na volbu bez jména */
+.login-name.needs-name,
+.login-name.needs-name #player-name { border-color: var(--color-danger); }
+
+.mode-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr)); /* minmax(0) = karty vždy stejně široké */
+    gap: 18px;
+}
+
+.mode-card {
+    --accent: var(--color-primary);
+    --accent-hover: #5568d3;
+    --accent-soft: var(--color-primary-soft);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    text-align: center;
+    background: rgba(255, 255, 255, 0.96);
+    border-top: 6px solid var(--accent);
+    border-radius: 16px;
+    padding: 22px 16px 18px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    transition: transform 0.2s, box-shadow 0.2s;
+}
+
+.mode-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+
+.mode-bots    { --accent: #e8590c; --accent-hover: #c94c0a; --accent-soft: rgba(232, 89, 12, 0.12); }
+.mode-friends { --accent: #667eea; --accent-hover: #5568d3; --accent-soft: rgba(102, 126, 234, 0.12); }
+.mode-join    { --accent: #2f9e44; --accent-hover: #27863a; --accent-soft: rgba(47, 158, 68, 0.12); }
+
+/* Pozvánka v adrese: karta Připojit se vystoupí */
+.mode-join.highlight {
+    box-shadow: 0 0 0 3px var(--accent), 0 12px 30px rgba(0, 0, 0, 0.2);
+}
+
+.mode-icon {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    font-size: 28px;
+    line-height: 1;
+}
+
+.mode-card h2 {
+    font-size: 1.25em;
+    color: var(--color-heading);
+}
+
+.mode-card p {
+    font-size: 0.95em;
+    line-height: 1.45;
+    color: #555;
+}
+
+.mode-btn {
+    width: 100%;
+    margin-top: auto; /* hlavní tlačítko je vždy dole, i když mají karty různě dlouhý text */
+    padding: 12px 18px;
+    border: none;
+    border-radius: 10px;
+    background: var(--accent);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.2s, box-shadow 0.2s;
+}
+
+.mode-btn:hover {
+    background: var(--accent-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
+}
+
+.mode-btn:disabled {
+    opacity: 0.6;
+    cursor: wait;
+    transform: none;
+}
+
+.mode-btn:focus-visible,
+.bot-count button:focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+}
+
+/* Počet soupeřů - segmentová volba */
+.bot-count {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    margin: 6px 0 12px;
+}
+
+.bot-count-label {
+    margin-right: 4px;
+    color: var(--color-text-light);
+    font-size: 0.95em;
+}
+
+.bot-count button {
+    width: 40px;
+    height: 40px;
+    border: 2px solid var(--color-border);
+    border-radius: 10px;
+    background: #fff;
+    color: var(--color-heading);
+    font-size: 1.05em;
+    font-weight: 700;
+    cursor: pointer;
+    transition: border-color 0.2s, background 0.2s;
+}
+
+.bot-count button:hover { border-color: var(--accent); }
+
+.bot-count button[aria-checked="true"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+}
+
+.login-panel .error-message {
+    align-self: center;
+    width: min(440px, 100%);
+    margin: 0;
+    text-align: center;
+}
+
 .login-links {
-    margin-top: 15px;
+    text-align: center;
     font-size: 0.9em;
 }
 
 .login-links a {
+    display: inline-block;
+    padding: 4px 12px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.85);
     color: var(--color-primary);
     text-decoration: none;
-    opacity: 0.8;
 }
 
-.invite-hint {
-    margin-top: 10px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--color-primary-soft);
-    color: var(--color-primary);
-    font-size: 0.9em;
+/* Mobil a úzké okno: karty pod sebou, ikona vlevo, text vpravo */
+@media (max-width: 900px) {
+    .mode-grid {
+        grid-template-columns: 1fr;
+        gap: 14px;
+    }
+
+    .mode-card {
+        display: grid;
+        grid-template-columns: 48px 1fr;
+        grid-template-areas:
+            "icon title"
+            "icon text"
+            "extra extra"
+            "btn btn";
+        column-gap: 14px;
+        row-gap: 4px;
+        align-items: center;
+        text-align: left;
+        padding: 16px;
+    }
+
+    .mode-card:hover {
+        transform: none;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
+    }
+
+    .mode-join.highlight {
+        box-shadow: 0 0 0 3px var(--accent), 0 8px 24px rgba(0, 0, 0, 0.15);
+    }
+
+    .mode-icon { grid-area: icon; align-self: start; width: 48px; height: 48px; font-size: 24px; }
+    .mode-card h2 { grid-area: title; font-size: 1.1em; }
+    .mode-card p { grid-area: text; font-size: 0.9em; }
+    .mode-card .bot-count { grid-area: extra; justify-self: start; margin: 8px 0 0; }
+    .mode-card .mode-btn { grid-area: btn; margin-top: 10px; }
 }
 
 /* Místnost: pravidla, diváci, akce */

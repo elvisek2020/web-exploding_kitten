@@ -23,14 +23,45 @@
         <main>
             <!-- Přihlášení -->
             <div id="login-screen" class="screen">
-                <div class="box login-box">
-                    <h2 class="user-only">Přihlášení</h2>
-                    <h2 class="admin-only">Super Power – přihlášení</h2>
-                    <input type="text" id="player-name" placeholder="Zadej své jméno" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Jméno">
-                    <input type="password" id="player-password" class="admin-only" placeholder="Zadej heslo" maxlength="50" autocomplete="current-password" aria-label="Heslo">
-                    <button id="join-btn" class="btn-primary">Přihlásit</button>
+                <div class="login-panel">
+                    <div id="login-name" class="login-name">
+                        <label for="player-name" class="user-only">Jak se jmenuješ?</label>
+                        <label for="player-name" class="admin-only">Super Power – přihlášení</label>
+                        <input type="text" id="player-name" placeholder="Tvoje jméno" maxlength="20" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go">
+                        <input type="password" id="player-password" class="admin-only" placeholder="Heslo" maxlength="50" autocomplete="current-password" aria-label="Heslo">
+                    </div>
+
+                    <div class="mode-grid">
+                        <section class="mode-card mode-bots" aria-labelledby="mode-bots-title">
+                            <div class="mode-icon" aria-hidden="true">🤖</div>
+                            <h2 id="mode-bots-title">Hra proti botům</h2>
+                            <p>Začneš hned, boti hrají sami.</p>
+                            <div class="bot-count" role="radiogroup" aria-label="Počet soupeřů">
+                                <span class="bot-count-label">Soupeři:</span>
+                                <button type="button" role="radio" data-bots="1" aria-checked="false">1</button>
+                                <button type="button" role="radio" data-bots="2" aria-checked="true">2</button>
+                                <button type="button" role="radio" data-bots="3" aria-checked="false">3</button>
+                                <button type="button" role="radio" data-bots="4" aria-checked="false">4</button>
+                            </div>
+                            <button id="solo-btn" class="mode-btn" type="button">Hrát proti botům</button>
+                        </section>
+
+                        <section class="mode-card mode-friends" aria-labelledby="mode-friends-title">
+                            <div class="mode-icon" aria-hidden="true">🎉</div>
+                            <h2 id="mode-friends-title">Hra s přáteli</h2>
+                            <p>Založ místnost a pošli kamarádům pozvánku. Volná místa můžeš doplnit boty.</p>
+                            <button id="create-game-btn" class="mode-btn" type="button">Založit hru</button>
+                        </section>
+
+                        <section id="mode-join" class="mode-card mode-join" aria-labelledby="mode-join-title">
+                            <div class="mode-icon" aria-hidden="true">🚪</div>
+                            <h2 id="mode-join-title">Připojit se ke hře</h2>
+                            <p id="mode-join-text">Vyber si místnost ze seznamu, nebo se dívej na rozehranou hru.</p>
+                            <button id="join-btn" class="mode-btn" type="button">Zobrazit místnosti</button>
+                        </section>
+                    </div>
+
                     <div id="login-error" class="error-message" role="alert"></div>
-                    <p id="invite-hint" class="invite-hint hidden">Máš pozvánku do místnosti – po přihlášení tě tam pustíme.</p>
                     <div class="login-links">
                         <a class="user-only" href="/super_power">🔐 Super Power</a>
                         <a class="admin-only" href="/">&larr; Normální přihlášení</a>
@@ -47,7 +78,7 @@
                         <input type="text" id="new-lobby-name" placeholder="Název nové místnosti" maxlength="22" autocomplete="off" spellcheck="false" aria-label="Název nové místnosti">
                         <button id="create-lobby-btn" class="btn-primary">Vytvořit místnost</button>
                     </div>
-                    <button id="logout-btn" class="btn-secondary">Odhlásit se</button>
+                    <button id="logout-btn" class="btn-secondary">&larr; Zpět na úvod</button>
                 </div>
             </div>
 
@@ -264,7 +295,7 @@
             <p><strong>Tah:</strong> zahraj libovolně karet (nebo žádnou) a tah ukonči líznutím karty. Lízneš-li Výbušné koťátko a nemáš Zneškodni, vypadáváš.</p>
             <p><strong>Nené:</strong> každá zahraná karta chvíli čeká (ukazuje to odpočet). Během něj ji kdokoliv může zrušit kartou Nené – a na Nené se dá odpovědět dalším Nené.</p>
             <p><strong>Časový limit:</strong> pokud to pravidla místnosti zapínají, po vypršení času se za hráče lízne automaticky. Odpojenému hráči se lízne po krátké době.</p>
-            <p><strong>Boti 🤖:</strong> chybí spoluhráči? Zakladatel místnosti přidá boty tlačítkem „Přidat bota“. Hrají sami, umí zahrát i Nené a do balíčku nešmírují – vědí jen to, co by věděl hráč na jejich místě.</p>
+            <p><strong>Boti 🤖:</strong> chybí spoluhráči? Na úvodní stránce zvol „Hra proti botům“, nebo v místnosti přidej boty tlačítkem „Přidat bota“ (umí to zakladatel místnosti). Hrají sami, umí zahrát i Nené a do balíčku nešmírují – vědí jen to, co by věděl hráč na jejich místě.</p>
             <h4>Karty</h4>
             <ul>
                 <li><strong>💣 Výbušné koťátko</strong> – bez Zneškodni vypadáváš.</li>

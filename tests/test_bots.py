@@ -282,6 +282,38 @@ def test_bot_answers_favor_with_nope(client, monkeypatch):
         assert nope["player_name"] == bot.name and nope["cancelled"] is True
 
 
+def test_create_lobby_with_bots_starts_game_at_once(client):
+    """Hra proti botům z úvodní stránky: místnost s boty a hra hned běží."""
+    with ExitStack() as stack:
+        [(alice, alice_id)] = open_players(client, stack, ["Alice"])
+        alice.send_json({"type": "create_lobby", "bots": 3})
+        joined = recv_until(alice, "lobby_joined")
+        assert joined["lobby_name"] == "Alice proti botům"
+        game = recv_until(alice, "game_state")
+        assert game["status"] == "playing"
+        s = state.lobbies[joined["lobby_id"]].session
+        assert s.status == GameStatus.PLAYING
+        assert [p.is_bot for p in s.players] == [False, True, True, True]
+        assert state.lobbies[joined["lobby_id"]].owner_id == alice_id
+
+
+def test_create_lobby_with_bots_keeps_custom_name(client):
+    with ExitStack() as stack:
+        [(alice, _)] = open_players(client, stack, ["Alice"])
+        alice.send_json({"type": "create_lobby", "bots": 1, "name": "Trénink"})
+        assert recv_until(alice, "lobby_joined")["lobby_name"] == "Trénink"
+        recv_until(alice, "game_state")
+
+
+@pytest.mark.parametrize("bad", [0, -1, config.MAX_PLAYERS_PER_LOBBY, "2", True, 2.5, [2]])
+def test_create_lobby_rejects_invalid_bot_count(client, bad):
+    with ExitStack() as stack:
+        [(alice, _)] = open_players(client, stack, ["Alice"])
+        alice.send_json({"type": "create_lobby", "bots": bad})
+        assert "botů" in recv_until(alice, "error")["message"]
+        assert state.lobbies == {}
+
+
 def test_room_without_humans_is_deleted(client):
     with ExitStack() as stack:
         alice, alice_id, s, bot = _solo_game_with_bot(client, stack)

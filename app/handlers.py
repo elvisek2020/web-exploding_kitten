@@ -227,8 +227,14 @@ async def handle_create_lobby(conn: Conn, data: dict):
         raise ClientError(f"Maximální počet místností ({config.MAX_LOBBIES}) dosažen")
     if state.lobbies_from_ip(conn.ip) >= config.MAX_LOBBIES_PER_IP:
         raise ClientError(f"Z této sítě lze založit nejvýše {config.MAX_LOBBIES_PER_IP} místnosti")
+    # Hra proti botům z úvodní stránky: místnost rovnou s boty, hra začne hned
+    bot_count = data.get("bots")
+    if bot_count is not None and (not isinstance(bot_count, int) or isinstance(bot_count, bool)
+                                  or not 1 <= bot_count < config.MAX_PLAYERS_PER_LOBBY):
+        raise ClientError("Neplatný počet botů")
 
-    name = clean_text(data.get("name")) or state.default_lobby_name()
+    default_name = f"{info['name']} proti botům" if bot_count else state.default_lobby_name()
+    name = clean_text(data.get("name")) or default_name
     name = name[:config.MAX_LOBBY_NAME_LENGTH].strip()
     lobby_id = secrets.token_hex(4)
     while lobby_id in state.lobbies:
@@ -237,15 +243,21 @@ async def handle_create_lobby(conn: Conn, data: dict):
     default_turn = config.TURN_TIMEOUT_SECONDS
     lobby.session.settings = RoomSettings(
         turn_seconds=default_turn if default_turn in TURN_TIME_OPTIONS else 60)
-    lobby.session.players.append(_new_player(conn.player_id))
+    owner = _new_player(conn.player_id)
+    lobby.session.players.append(owner)
+    for _ in range(bot_count or 0):
+        bots.add_bot(lobby)
+    if bot_count:
+        owner.ready = True
     state.lobbies[lobby_id] = lobby
     info["lobby_id"] = lobby_id
-    logger.info("Lobby created: %s (%s) by %s", name, lobby_id, info["name"])
+    logger.info("Lobby created: %s (%s) by %s, bots=%d", name, lobby_id, info["name"], bot_count or 0)
 
     await conn.ws.send_json({"type": "lobby_joined", "lobby_id": lobby_id, "lobby_name": name,
                              "spectator": False})
     await send_room_state(lobby)
-    await broadcast_lobby_list()
+    if not (bot_count and await game_flow.maybe_start_game(lobby)):
+        await broadcast_lobby_list()
 
 
 async def handle_join_lobby(conn: Conn, data: dict):

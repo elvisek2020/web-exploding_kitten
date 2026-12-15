@@ -14,6 +14,10 @@ let pingInterval = null;
 // Prodleva před dalším pokusem o připojení (1 s → 2 s → … → 30 s)
 let reconnectDelay = 1000;
 let pendingInvite = null;
+// Volba z úvodní stránky (založit místnost, hra proti botům), která se pošle hned po přihlášení
+let pendingStart = null;
+// Místnost se zakládá - seznam místností se mezitím neukazuje
+let awaitingRoom = false;
 // Obnovení hry po zavření nebo pádu prohlížeče (token z localStorage)
 let resumeMode = false;
 
@@ -125,7 +129,7 @@ window.addEventListener('DOMContentLoaded', () => {
     } else {
         pendingInvite = storageGet(sessionStorage, 'invite_room');
     }
-    if (pendingInvite) document.getElementById('invite-hint')?.classList.remove('hidden');
+    renderInviteCard();
 
     const nameInput = document.getElementById('player-name');
     if (playerName && nameInput) nameInput.value = playerName;
@@ -133,6 +137,7 @@ window.addEventListener('DOMContentLoaded', () => {
     updateSoundButton();
     initModals();
     initButtons();
+    initBotCount();
 
     if (token && playerId) connectWebSocket();
 });
@@ -268,7 +273,14 @@ function handleMessage(m) {
             saveSession(m.player_id, m.token, m.name);
             playerName = m.name;
             storageSet(sessionStorage, 'is_super_power', m.is_super_power ? 'true' : '');
-            showScreen('lobby-browser-screen');
+            if (pendingStart) {
+                // Volba z úvodní stránky: rovnou založit místnost, bez mezikroku se seznamem
+                awaitingRoom = true;
+                send(pendingStart);
+                pendingStart = null;
+            } else {
+                showScreen('lobby-browser-screen');
+            }
             return;
 
         case 'reconnect_ok':
@@ -281,7 +293,7 @@ function handleMessage(m) {
         case 'lobby_list':
             updateLobbyBrowser(m.lobbies || []);
             if (pendingInvite) acceptInvite(m.lobbies || []);
-            if (!currentLobbyId) showScreen('lobby-browser-screen');
+            if (!currentLobbyId && !awaitingRoom) showScreen('lobby-browser-screen');
             return;
 
         case 'lobby_joined':
@@ -291,6 +303,7 @@ function handleMessage(m) {
                 if (settings) settings.open = false;  // v nové místnosti začínají pravidla sbalená
             }
             currentLobbyId = m.lobby_id;
+            awaitingRoom = false;
             pendingInvite = null;
             storageRemove(sessionStorage, 'invite_room');
             isSpectator = !!m.spectator;
@@ -306,6 +319,11 @@ function handleMessage(m) {
             if (m.code === 'session_active') {
                 offerSessionTakeover(m.player_name);
                 return;
+            }
+            if (awaitingRoom) {
+                // Místnost se nepodařilo založit (např. limit) - hráč je přihlášený, ukázat seznam
+                awaitingRoom = false;
+                showScreen('lobby-browser-screen');
             }
             showError(m.message || 'Nastala chyba');
             // Session se zahazuje jen při chybě tokenu (kód od serveru, ne text chyby)
@@ -554,6 +572,8 @@ function clearSession() {
     token = null;
     playerId = null;
     resumeMode = false;
+    pendingStart = null;
+    awaitingRoom = false;
     currentLobbyId = null;
     currentRoomState = null;
     currentGameState = null;
@@ -715,6 +735,81 @@ function showConfirm({ title = 'Potvrzení', message = '', okText = 'Ano', cance
 
 
 // =========================================================================
+// Úvodní stránka: jméno a tři způsoby hry
+// =========================================================================
+// kind: 'bots' (hra proti botům), 'friends' (nová místnost), 'join' (seznam místností / pozvánka)
+function startFromHome(kind) {
+    const nameBox = document.getElementById('login-name');
+    const input = document.getElementById('player-name');
+    const name = input?.value.trim();
+    if (!name) {
+        nameBox?.classList.add('needs-name');
+        input?.focus();
+        showError('Nejdřív napiš, jak se jmenuješ');
+        return;
+    }
+    nameBox?.classList.remove('needs-name');
+    const msg = { type: 'join', name };
+    const pwd = document.getElementById('player-password')?.value.trim();
+    if (isAdminPage && pwd) msg.password = pwd;
+    // Nové přihlášení - stará session (např. po restartu serveru) se zahodí
+    clearSession();
+    closeSocket();
+    if (kind === 'bots') pendingStart = { type: 'create_lobby', bots: getBotCount() };
+    else if (kind === 'friends') pendingStart = { type: 'create_lobby' };
+    if (kind !== 'join' && pendingInvite) {
+        // Hráč si vybral jinou hru než tu z pozvánky
+        pendingInvite = null;
+        storageRemove(sessionStorage, 'invite_room');
+        renderInviteCard();
+    }
+    connectWebSocket(msg);
+}
+
+function getBotCount() {
+    const n = Number(document.querySelector('.bot-count [aria-checked="true"]')?.dataset.bots);
+    return Number.isInteger(n) && n >= 1 && n <= 4 ? n : 2;
+}
+
+// Počet soupeřů: segmentová volba (radiogroup), poslední volba se pamatuje v prohlížeči
+function initBotCount() {
+    const buttons = [...document.querySelectorAll('.bot-count [data-bots]')];
+    if (!buttons.length) return;
+    const select = (btn, save) => {
+        buttons.forEach(b => {
+            const on = b === btn;
+            b.setAttribute('aria-checked', on ? 'true' : 'false');
+            b.tabIndex = on ? 0 : -1;
+        });
+        if (save) storageSet(localStorage, 'bot_count', btn.dataset.bots);
+    };
+    const saved = storageGet(localStorage, 'bot_count');
+    select(buttons.find(b => b.dataset.bots === saved)
+        || buttons.find(b => b.getAttribute('aria-checked') === 'true') || buttons[0], false);
+    buttons.forEach((btn, i) => {
+        btn.addEventListener('click', () => select(btn, true));
+        btn.addEventListener('keydown', (e) => {
+            const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+            if (!step) return;
+            e.preventDefault();
+            const next = buttons[(i + step + buttons.length) % buttons.length];
+            select(next, true);
+            next.focus();
+        });
+    });
+}
+
+// Pozvánka v adrese (/?room=…): karta Připojit se vystoupí a vede rovnou do místnosti
+function renderInviteCard() {
+    const invited = !!pendingInvite;
+    document.getElementById('mode-join')?.classList.toggle('highlight', invited);
+    setText('mode-join-text', invited
+        ? 'Máš pozvánku do místnosti. Napiš jméno a připoj se.'
+        : 'Vyber si místnost ze seznamu, nebo se dívej na rozehranou hru.');
+    setText('join-btn', invited ? 'Připojit se' : 'Zobrazit místnosti');
+}
+
+// =========================================================================
 // Seznam místností
 // =========================================================================
 function updateLobbyBrowser(lobbies) {
@@ -762,7 +857,7 @@ function acceptInvite(lobbies) {
     const room = pendingInvite;
     pendingInvite = null;
     storageRemove(sessionStorage, 'invite_room');
-    document.getElementById('invite-hint')?.classList.add('hidden');
+    renderInviteCard();
     if (currentLobbyId) return;
     const lobby = lobbies.find(l => l.lobby_id === room);
     if (!lobby) { showError('Místnost z pozvánky už neexistuje'); return; }
@@ -1394,19 +1489,14 @@ function initButtons() {
     const on = (id, fn) => document.getElementById(id)?.addEventListener('click', fn);
 
     on('main-title', () => window.location.reload());
-    on('join-btn', () => {
-        const name = document.getElementById('player-name')?.value.trim();
-        if (!name) { showError('Zadej jméno'); return; }
-        const msg = { type: 'join', name };
-        const pwd = document.getElementById('player-password')?.value.trim();
-        if (isAdminPage && pwd) msg.password = pwd;
-        // Nové přihlášení - stará session (např. po restartu serveru) se zahodí
-        clearSession();
-        closeSocket();
-        connectWebSocket(msg);
-    });
+    on('solo-btn', () => startFromHome('bots'));
+    on('create-game-btn', () => startFromHome('friends'));
+    on('join-btn', () => startFromHome('join'));
     document.getElementById('player-name')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') document.getElementById('join-btn')?.click();
+    });
+    document.getElementById('player-name')?.addEventListener('input', () => {
+        document.getElementById('login-name')?.classList.remove('needs-name');
     });
     document.getElementById('player-password')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') document.getElementById('join-btn')?.click();

@@ -47,8 +47,11 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 
 ### Základní workflow
 
-1. **Připojení**: Zadejte své jméno a klikněte na "Přihlásit"
-2. **Výběr místnosti**: Připojte se do existující místnosti, nebo si vytvořte vlastní
+1. **Úvodní stránka**: Zadejte své jméno a vyberte způsob hry:
+   - **Hra proti botům** – zvolte počet soupeřů (1–4) a hra začne hned
+   - **Hra s přáteli** – založí místnost, do které pošlete pozvánku 🔗
+   - **Připojit se ke hře** – seznam místností (s odkazem z pozvánky rovnou do pozvané místnosti)
+2. **Výběr místnosti**: Ze seznamu se připojte do existující místnosti nebo se dívejte na rozehranou hru
 3. **Lobby**: Počkejte na další hráče (minimálně 2, maximálně 5), případně místnost doplňte tlačítkem "🤖 Přidat bota", a klikněte na "Připraven"
 4. **Hraní**:
    - Hrajte karty z ruky kliknutím na ně
@@ -300,7 +303,7 @@ web-exploding_kitten/
 | `reconnect` | `token`, `resume`? | Návrat po výpadku spojení; `resume: true` = obnovení po restartu prohlížeče (když hráč hraje v jiném okně, server vrátí `session_active` místo převzetí) |
 | `logout` | – | Odhlášení |
 | `list_lobbies` | – | Seznam místností |
-| `create_lobby` | `name` | Založení místnosti |
+| `create_lobby` | `name`?, `bots`? | Založení místnosti; s `bots` (1–4) rovnou s boty a hra hned začne |
 | `join_lobby` | `lobby_id`, `spectate`? | Vstup do místnosti (`spectate: true` = divák) |
 | `leave_room` | – | Odchod z místnosti |
 | `set_ready` | `ready` | Připravenost; hra začne, když jsou připraveni všichni (2–5) |
