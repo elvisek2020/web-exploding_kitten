@@ -8,8 +8,8 @@ from starlette.websockets import WebSocketDisconnect
 from app import config, connections, game_flow, main, state
 from app.models import CardType
 from tests.helpers import (
-    assert_alive, card, create_room, join, join_ok, open_players, recv_until,
-    rig_turn, run_timers, session_of, start_game,
+    assert_alive, card, create_room, drop_connection, join, join_ok, open_players,
+    recv_until, rig_turn, run_timers, session_of, start_game,
 )
 
 
@@ -142,9 +142,8 @@ def test_reconnect_returns_player_to_running_game(client):
         for ws in (players[0][0], bob):
             recv_until(ws, "game_state")
 
-        bob_cm.__exit__(None, None, None)  # Bobovi spadne spojení
         alice = players[0][0]
-        state = recv_until(alice, "game_state")
+        state = drop_connection(bob_cm, bob, alice, "game_state")["game_state"]  # Bobovi spadne spojení
         bob_state = next(p for p in state["players"] if p["name"] == "Bob")
         assert bob_state["connected"] is False and bob_state["alive"] is True
 
@@ -353,8 +352,8 @@ def test_disconnected_player_on_turn_does_not_block_game(client):
         session = session_of(lobby_id)
         rig_turn(session, bob_id, [])
         session.draw_pile = [card(CardType.SKIP, f"x{i}") for i in range(3)]
-        bob_cm.__exit__(None, None, None)
-        assert recv_until(players[0][0], "game_state")["turn_seconds_left"] <= config.DISCONNECTED_TURN_SECONDS
+        state = drop_connection(bob_cm, bob, players[0][0], "game_state")["game_state"]
+        assert state["turn_seconds_left"] <= config.DISCONNECTED_TURN_SECONDS
         run_timers(client, config.DISCONNECTED_TURN_SECONDS + 1)
         assert recv_until(players[0][0], "auto_draw")["player_name"] == "Bob"
         assert session.current_player_id == players[0][1]
@@ -493,8 +492,7 @@ def test_page_reload_in_waiting_room_keeps_player_in_room(client):
         bob = bob_cm.__enter__()
         bob_resp = join_ok(bob, "Bob")
         lobby_id = create_room(players + [(bob, bob_resp["player_id"])])
-        bob_cm.__exit__(None, None, None)
-        room = recv_until(players[0][0], "lobby_state")
+        room = drop_connection(bob_cm, bob, players[0][0], "lobby_state")["lobby_state"]
         bob_view = next(p for p in room["players"] if p["name"] == "Bob")
         assert bob_view["connected"] is False and bob_view["reconnect_seconds_left"] > 0
         bob = stack.enter_context(client.websocket_connect("/ws"))
@@ -513,8 +511,8 @@ def test_player_who_does_not_return_is_removed_after_grace(client):
             ws.send_json({"type": "set_ready", "ready": True})
         for ws in (players[0][0], players[1][0], bob):
             recv_until(ws, "game_state")
-        bob_cm.__exit__(None, None, None)
-        assert recv_until(players[0][0], "player_disconnected")["grace_seconds"] == config.DISCONNECT_GRACE_SECONDS
+        received = drop_connection(bob_cm, bob, players[0][0], "game_state")
+        assert received["player_disconnected"]["grace_seconds"] == config.DISCONNECT_GRACE_SECONDS
         client.portal.call(connections.process_heartbeats, time.time() + config.DISCONNECT_GRACE_SECONDS + 1)
         left = recv_until(players[0][0], "player_left")
         assert left["player_name"] == "Bob" and left["reason"] == "timeout"
@@ -532,7 +530,7 @@ def test_winner_is_announced_when_last_opponent_times_out(client):
             ws.send_json({"type": "set_ready", "ready": True})
         for ws in (players[0][0], bob):
             recv_until(ws, "game_state")
-        bob_cm.__exit__(None, None, None)
+        drop_connection(bob_cm, bob, players[0][0], "game_state")
         client.portal.call(connections.process_heartbeats, time.time() + config.DISCONNECT_GRACE_SECONDS + 1)
         assert recv_until(players[0][0], "game_end")["winner_name"] == "Alice"
 

@@ -21,6 +21,27 @@ def recv_until(ws, msg_type: str, limit: int = 40) -> dict:
     raise AssertionError(f"Zpráva {msg_type!r} nepřišla, přišly: {seen}")
 
 
+def drop_connection(ws_cm, ws, observer, until: str) -> dict:
+    """Simuluje výpadek spojení hráče `ws` a vrátí zprávy, které mezitím přišly
+    hráči `observer` (podle typu), včetně zprávy `until`.
+
+    Samotné `ws_cm.__exit__()` pošle odpojení a hned zruší úlohu serveru, takže
+    obsluha odpojení se nemusí stihnout dokončit a test pak náhodně padá. Proto
+    nejdřív jen odpojit, počkat na poslední zprávu obsluhy odpojení (`game_state`
+    během hry, `lobby_state` v čekárně) a teprve pak testovací spojení zavřít."""
+    ws.close(1000)
+    received = {}
+    for _ in range(40):
+        msg = observer.receive_json()
+        received[msg.get("type")] = msg
+        if msg.get("type") == until:
+            break
+    else:
+        raise AssertionError(f"Zpráva {until!r} nepřišla, přišly: {list(received)}")
+    ws_cm.__exit__(None, None, None)
+    return received
+
+
 def join(ws, name, password: Optional[str] = None) -> dict:
     msg = {"type": "join", "name": name}
     if password is not None:
