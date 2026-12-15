@@ -22,7 +22,7 @@ from .models import CAT_TYPES, Card, CardType, GameSession, GameStatus, Player
 logger = logging.getLogger("exploding_kittens.game")
 
 ASSETS = "/static/cards/placeholder"
-CAT_ASSETS = "/static/cards/cats"  # SVG obrázky kočičích karet
+CAT_ASSETS = "/static/cards/cats"  # obrázky kočičích karet (222x340, originály v _docs/originaly-karet)
 CAT_DESCRIPTION = ("Kočičí karta – sama nic nedělá. Zahraj 2 nebo 3 stejné karty, "
                    "nebo 5 různých jako kombinaci.")
 
@@ -73,15 +73,15 @@ CARD_DEFINITIONS = {
         "asset_path": f"{ASSETS}/reverse.png", "icon": "🔄",
     },
     CardType.CAT_MOUREK: {"title": "Kocour Mourek", "description": CAT_DESCRIPTION,
-                          "asset_path": f"{CAT_ASSETS}/mourek.svg", "icon": "🐯"},
+                          "asset_path": f"{CAT_ASSETS}/mourek.png", "icon": "🐯"},
     CardType.CAT_MICKA: {"title": "Kočka Micka", "description": CAT_DESCRIPTION,
-                         "asset_path": f"{CAT_ASSETS}/micka.svg", "icon": "😺"},
+                         "asset_path": f"{CAT_ASSETS}/micka.png", "icon": "😺"},
     CardType.CAT_SMUDLA: {"title": "Kocour Šmudla", "description": CAT_DESCRIPTION,
-                          "asset_path": f"{CAT_ASSETS}/smudla.svg", "icon": "🐈‍⬛"},
+                          "asset_path": f"{CAT_ASSETS}/smudla.png", "icon": "🐈‍⬛"},
     CardType.CAT_PACKA: {"title": "Kočka Packa", "description": CAT_DESCRIPTION,
-                         "asset_path": f"{CAT_ASSETS}/packa.svg", "icon": "🐾"},
+                         "asset_path": f"{CAT_ASSETS}/packa.png", "icon": "🐾"},
     CardType.CAT_FOUSEK: {"title": "Kocour Fousek", "description": CAT_DESCRIPTION,
-                          "asset_path": f"{CAT_ASSETS}/fousek.svg", "icon": "😼"},
+                          "asset_path": f"{CAT_ASSETS}/fousek.png", "icon": "😼"},
 }
 
 # Karty, které se hrají samostatně jako akce

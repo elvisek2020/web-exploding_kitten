@@ -657,11 +657,11 @@ header h1 {
 }
 
 /* Rámeček kočičích karet v barvě jejich obrázku */
-.card-type-cat_mourek { border-color: #a1887f; }
-.card-type-cat_micka { border-color: #f48fb1; }
-.card-type-cat_smudla { border-color: #78909c; }
-.card-type-cat_packa { border-color: #ffb74d; }
-.card-type-cat_fousek { border-color: #4db6ac; }
+.card-type-cat_mourek { border-color: #b06520; }
+.card-type-cat_micka { border-color: #f85a85; }
+.card-type-cat_smudla { border-color: #5d768c; }
+.card-type-cat_packa { border-color: #f78c04; }
+.card-type-cat_fousek { border-color: #009b9c; }
 
 /* Barva textu podle typu karty */
 .card-type-exploding_kitten .card-title,

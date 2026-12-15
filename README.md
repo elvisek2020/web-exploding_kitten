@@ -277,7 +277,7 @@ web-exploding_kitten/
 │       ├── style.css          # Styly (barvy přes tokeny --color-…)
 │       ├── version.json       # Verze aplikace RRRRMMDD.HHMM (mění se ručně)
 │       ├── cards/placeholder/ # Obrázky akčních karet (PNG)
-│       ├── cards/cats/        # Obrázky kočičích karet (SVG)
+│       ├── cards/cats/        # Obrázky kočičích karet (PNG)
 │       └── sounds/            # Zvukové soubory (mp3 + wav)
 ├── tests/                     # pytest: herní logika, WebSocket API, bezpečnost, boti
 ├── generate_sounds.py         # Pomocný skript na placeholder zvuky
