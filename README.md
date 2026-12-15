@@ -28,7 +28,8 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 - ✅ Průběh hry s ikonami, jmény a barevnými štítky karet (soukromé zprávy označené „jen ty“) a celou historií
 - ✅ Pozvánka odkazem přímo do místnosti
 - ✅ Okno „Jak hrát“ s pravidly a popisem karet
-- ✅ Světlý / tmavý režim (podle systému nebo ručně), vypnutí zvuku
+- ✅ Přehledná pravidla místnosti: sbalená ukazují shrnutí, rozbalená vypínače a výběr variant s popisem
+- ✅ Vypnutí zvuku
 - ✅ Přístupnost: ovládání karet klávesnicí, zoom stránky, hlášení změn pro čtečky
 - ✅ Responzivní design pro mobil i desktop, ovládání dotykem
 
@@ -267,8 +268,7 @@ web-exploding_kitten/
 │       ├── index.html         # Šablona stránky (hráč i Super Power; {{APP_NAME}} apod. dosadí server)
 │       ├── app.js             # Frontend
 │       ├── super_power.js     # Doplněk pro admin rozhraní
-│       ├── theme-init.js      # Nastavení motivu před vykreslením
-│       ├── style.css          # Styly (barevné tokeny pro světlý a tmavý režim)
+│       ├── style.css          # Styly (barvy přes tokeny --color-…)
 │       ├── version.json       # Verze aplikace RRRRMMDD.HHMM (mění se ručně)
 │       ├── cards/placeholder/ # Obrázky karet
 │       └── sounds/            # Zvukové soubory (mp3 + wav)
@@ -376,7 +376,7 @@ Pro produkci doporučujeme nastavit `LOG_LEVEL=WARNING` nebo `LOG_LEVEL=ERROR`.
 
 ### 🎨 UI/UX
 
-- Boxové komponenty, barvy přes tokeny (`--color-…`) – světlý i tmavý motiv, přepínač v zápatí
+- Boxové komponenty, barvy přes tokeny (`--color-…`); hra má jeden vzhled, bez přepínání světlého a tmavého režimu
 - Žádné inline styly ani skripty (Content-Security-Policy `script-src 'self'`)
 - Popis karty se zobrazí po najetí myší, dlouhém podržení na mobilu nebo klávesou Enter
 - Karty jdou ovládat klávesnicí (Tab, Enter/mezerník); `Escape` zavře informační okna

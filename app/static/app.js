@@ -102,43 +102,6 @@ function updateSoundButton() {
 }
 
 // =========================================================================
-// Motiv (Systém / Světlý / Tmavý) - konvence web-app-footer
-// =========================================================================
-let themeColorMetas = null;
-
-function setThemeColor(mode) {
-    const current = document.querySelectorAll('meta[name="theme-color"]');
-    if (themeColorMetas === null) themeColorMetas = Array.from(current, m => m.cloneNode());
-    current.forEach(m => m.remove());
-    if (mode === 'auto' && themeColorMetas.length) {
-        themeColorMetas.forEach(m => document.head.appendChild(m.cloneNode()));
-        return;
-    }
-    const meta = document.createElement('meta');
-    meta.name = 'theme-color';
-    meta.content = getComputedStyle(document.documentElement).getPropertyValue('--color-bg').trim();
-    document.head.appendChild(meta);
-}
-
-function setTheme(mode) {
-    const root = document.documentElement;
-    if (mode === 'light' || mode === 'dark') {
-        root.setAttribute('data-theme', mode);
-        try { localStorage.setItem('theme', mode); } catch (e) { /* ignore */ }
-    } else {
-        mode = 'auto';
-        root.removeAttribute('data-theme');
-        try { localStorage.removeItem('theme'); } catch (e) { /* ignore */ }
-    }
-    document.querySelectorAll('[data-theme-option]').forEach(btn => {
-        const active = btn.dataset.themeOption === mode;
-        btn.classList.toggle('is-active', active);
-        btn.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-    setThemeColor(mode);
-}
-
-// =========================================================================
 // Start
 // =========================================================================
 window.addEventListener('DOMContentLoaded', () => {
@@ -167,9 +130,6 @@ window.addEventListener('DOMContentLoaded', () => {
     const nameInput = document.getElementById('player-name');
     if (playerName && nameInput) nameInput.value = playerName;
 
-    let storedTheme = 'auto';
-    try { storedTheme = localStorage.getItem('theme') || 'auto'; } catch (e) { /* ignore */ }
-    setTheme(storedTheme);
     updateSoundButton();
     initModals();
     initButtons();
@@ -325,7 +285,11 @@ function handleMessage(m) {
             return;
 
         case 'lobby_joined':
-            if (currentLobbyId !== m.lobby_id) clearMessages();
+            if (currentLobbyId !== m.lobby_id) {
+                clearMessages();
+                const settings = document.getElementById('room-settings');
+                if (settings) settings.open = false;  // v nové místnosti začínají pravidla sbalená
+            }
             currentLobbyId = m.lobby_id;
             pendingInvite = null;
             storageRemove(sessionStorage, 'invite_room');
@@ -806,6 +770,62 @@ function acceptInvite(lobbies) {
 // =========================================================================
 let isReady = false;
 
+const ATTACK_RULES = {
+    plus1: { chip: 'Útok +1 tah', desc: 'Další hráč odehraje o jeden tah víc, než měl útočník.' },
+    official: { chip: 'Útok 2 tahy, sčítá se', desc: 'Další hráč odehraje 2 tahy. Útok na útok se sčítá: zbylé tahy + 2.' },
+    classic: { chip: 'Útok vždy 2 tahy', desc: 'Další hráč odehraje vždy 2 tahy, útoky se nesčítají.' },
+};
+
+function turnTimeLabel(seconds) {
+    if (!seconds) return 'Bez limitu';
+    if (seconds < 60) return `${seconds} s`;
+    return `${String(seconds / 60).replace('.', ',')} min`;
+}
+
+// Pravidla místnosti - shrnutí do štítků, popis zvolené varianty, stav ovládacích prvků.
+// Mění je jen zakladatel, dokud se nehraje.
+function renderRoomSettings(room) {
+    const s = room.settings || {};
+    const canEdit = room.owner_id === playerId && room.status === 'waiting';
+    const attack = ATTACK_RULES[s.attack_mode] || ATTACK_RULES.plus1;
+    const seconds = Number(s.turn_seconds) || 0;
+
+    const chips = [
+        ['⚔️', attack.chip],
+        ['⏱️', seconds ? `${turnTimeLabel(seconds)} na tah` : 'Bez časového limitu'],
+    ];
+    if (s.cat_cards) chips.push(['🐱', 'Kočičí karty']);
+    if (s.include_reverse) chips.push(['🔄', 'Změna směru']);
+    if (s.hard_mode) chips.push(['💣', 'Těžší hra']);
+    const summary = document.getElementById('settings-summary');
+    if (summary) {
+        summary.replaceChildren(...chips.map(([icon, text]) => {
+            const chip = document.createElement('span');
+            chip.className = 'rs-chip';
+            chip.textContent = `${icon} ${text}`;
+            return chip;
+        }));
+    }
+
+    setText('rule-attack-desc', attack.desc);
+    setText('rule-time-desc', seconds
+        ? `Na tah má hráč ${turnTimeLabel(seconds)}, pak se za něj lízne automaticky.`
+        : 'Hráči mají na tah neomezeně času.');
+
+    document.querySelectorAll('[data-setting]').forEach(input => {
+        const value = s[input.dataset.setting];
+        if (input.type === 'checkbox') input.checked = !!value;
+        else if (input.type === 'radio') input.checked = input.value === String(value);
+        else input.value = String(value);
+        input.disabled = !canEdit;
+    });
+    document.getElementById('room-settings')?.classList.toggle('readonly', !canEdit);
+    setText('rs-toggle-closed', canEdit ? 'Upravit' : 'Zobrazit');
+    let note = 'Změna pravidel zruší připravenost všech hráčů.';
+    if (!canEdit) note = room.status === 'waiting' ? 'Pravidla nastavuje zakladatel místnosti 👑.' : 'Během hry pravidla měnit nejde.';
+    setText('settings-note', note);
+}
+
 function updateLobby(room) {
     const list = document.getElementById('players-list');
     if (list) {
@@ -829,15 +849,7 @@ function updateLobby(room) {
     setText('spectators-line', spectators.length ? `👀 Diváci: ${spectators.map(s => s.name).join(', ')}` : '');
     toggle('spectators-line', spectators.length > 0);
 
-    // Pravidla - mění jen zakladatel, dokud se nehraje
-    const canEdit = room.owner_id === playerId && room.status === 'waiting';
-    document.querySelectorAll('[data-setting]').forEach(input => {
-        const value = room.settings?.[input.dataset.setting];
-        if (input.type === 'checkbox') input.checked = !!value;
-        else input.value = String(value);
-        input.disabled = !canEdit;
-    });
-    setText('settings-note', canEdit ? 'Změna pravidel zruší připravenost všech hráčů.' : 'Pravidla nastavuje zakladatel místnosti 👑.');
+    renderRoomSettings(room);
 
     const me = room.players.find(p => p.player_id === playerId);
     const readyBtn = document.getElementById('ready-btn');
@@ -1444,10 +1456,6 @@ function initButtons() {
         soundOn = !soundOn;
         try { localStorage.setItem('sound', soundOn ? 'on' : 'off'); } catch (e) { /* ignore */ }
         updateSoundButton();
-    });
-    document.addEventListener('click', (e) => {
-        const btn = e.target.closest('[data-theme-option]');
-        if (btn) setTheme(btn.dataset.themeOption);
     });
 }
 

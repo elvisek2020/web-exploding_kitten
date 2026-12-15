@@ -1,6 +1,5 @@
 /* ------------------------------------------------------------------------
-   Barevné tokeny: světlý motiv, tmavý podle systému, ručně vynucený tmavý.
-   Obě tmavé sady musí být shodné (konvence web-app-footer).
+   Barevné tokeny. Hra má jeden (světlý) vzhled, tmavý režim nepotřebuje.
    ------------------------------------------------------------------------ */
 :root {
     color-scheme: light;
@@ -21,50 +20,6 @@
     --color-warning: #ff9800;
     --bg-overlay: linear-gradient(transparent, transparent);
     --title-shadow: 2px 2px 4px rgba(255, 255, 255, 0.8), 0 0 10px rgba(255, 255, 255, 0.5);
-}
-
-@media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-        color-scheme: dark;
-        --color-bg: #15131c;
-        --color-surface: #221f2b;
-        --color-surface-2: #2c2937;
-        --color-surface-3: #383446;
-        --color-text: #ece9f3;
-        --color-heading: #f3f0fa;
-        --color-text-light: #b3adc2;
-        --color-text-muted: #8d879c;
-        --color-border: #3d3850;
-        --color-primary: #8c9cf5;
-        --color-primary-soft: rgba(140, 156, 245, 0.18);
-        --color-primary-strong: #5a63d6;
-        --color-danger: #ff6b7a;
-        --color-success: #4cd480;
-        --color-warning: #ffb547;
-        --bg-overlay: linear-gradient(rgba(14, 12, 20, 0.82), rgba(14, 12, 20, 0.82));
-        --title-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
-    }
-}
-
-:root[data-theme="dark"] {
-    color-scheme: dark;
-    --color-bg: #15131c;
-    --color-surface: #221f2b;
-    --color-surface-2: #2c2937;
-    --color-surface-3: #383446;
-    --color-text: #ece9f3;
-    --color-heading: #f3f0fa;
-    --color-text-light: #b3adc2;
-    --color-text-muted: #8d879c;
-    --color-border: #3d3850;
-    --color-primary: #8c9cf5;
-    --color-primary-soft: rgba(140, 156, 245, 0.18);
-    --color-primary-strong: #5a63d6;
-    --color-danger: #ff6b7a;
-    --color-success: #4cd480;
-    --color-warning: #ffb547;
-    --bg-overlay: linear-gradient(rgba(14, 12, 20, 0.82), rgba(14, 12, 20, 0.82));
-    --title-shadow: 0 2px 8px rgba(0, 0, 0, 0.7);
 }
 
 * {
@@ -1507,7 +1462,7 @@ input, select {
 
 .icon-btn:hover { border-color: var(--color-primary); }
 
-/* Zápatí s verzí a přepínačem motivu */
+/* Zápatí s verzí */
 .footer {
     margin-top: 30px;
     padding: 15px 0;
@@ -1526,41 +1481,6 @@ input, select {
     border-radius: 999px;
     background: var(--color-surface);
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
-}
-
-.theme-switch {
-    display: inline-flex;
-    padding: 3px;
-    border: 1px solid var(--color-border);
-    border-radius: 999px;
-    background: var(--color-surface);
-}
-
-.theme-option {
-    display: inline-flex;
-    align-items: center;
-    gap: 0.35rem;
-    height: 30px;
-    padding: 0 0.7rem;
-    border: 0;
-    border-radius: 999px;
-    background: none;
-    color: var(--color-text-light);
-    font-size: 0.8rem;
-    font-weight: 600;
-    cursor: pointer;
-}
-
-.theme-option:hover { color: var(--color-text); }
-
-.theme-option.is-active {
-    background: var(--color-primary-soft);
-    color: var(--color-primary);
-}
-
-@media (max-width: 420px) {
-    .theme-option span { display: none; }
-    .theme-option { padding: 0 0.6rem; }
 }
 
 /* Přihlášení */
@@ -1599,54 +1519,231 @@ input, select {
     font-size: 0.9em;
 }
 
+/* Pravidla místnosti: sbalený řádek se štítky, rozbalené volby po řádcích */
 .room-settings {
     margin: 15px 0;
-    padding: 10px 14px;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
+    border: 1px solid var(--color-border);
+    border-radius: 12px;
     background: var(--color-surface-2);
+    overflow: hidden;
 }
 
-.room-settings summary {
+.rs-summary {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    padding: 12px 14px;
+    list-style: none;
     cursor: pointer;
-    font-weight: bold;
+    user-select: none;
+}
+
+.rs-summary::-webkit-details-marker { display: none; }
+.rs-summary:hover { background: var(--color-surface-3); }
+.rs-summary:focus-visible { outline: 2px solid var(--color-primary); outline-offset: -2px; }
+
+.rs-title {
+    font-weight: 700;
+    color: var(--color-heading);
+    white-space: nowrap;
+}
+
+.rs-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    flex: 1 1 200px;
+    min-width: 0;
+}
+
+.rs-chip {
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: var(--color-primary-soft);
     color: var(--color-primary);
+    font-size: 0.8em;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-.settings-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-    gap: 10px 16px;
-    margin-top: 12px;
+.rs-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-left: auto;
+    color: var(--color-primary);
+    font-size: 0.85em;
+    font-weight: 600;
+    white-space: nowrap;
 }
 
-.setting {
+.rs-chevron { display: inline-block; transition: transform 0.2s; }
+.rs-toggle-open { display: none; }
+
+.room-settings[open] .rs-chips { display: none; }
+.room-settings[open] .rs-toggle-open { display: inline; }
+.room-settings[open] .rs-toggle-closed { display: none; }
+.room-settings[open] .rs-chevron { transform: rotate(180deg); }
+.room-settings[open] .rs-summary { border-bottom: 1px solid var(--color-border); }
+
+.rs-body {
     display: flex;
     flex-direction: column;
-    gap: 4px;
-    font-size: 0.9em;
-    color: var(--color-text-light);
+    gap: 8px;
+    padding: 12px;
 }
 
-.setting select {
-    padding: 8px;
-    border: 2px solid var(--color-border);
-    border-radius: 8px;
-    font-size: 0.95em;
+.rule {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    background: var(--color-surface);
 }
 
-.setting.check {
+.rule-switch {
     flex-direction: row;
     align-items: center;
-    gap: 8px;
+    justify-content: space-between;
+    gap: 14px;
+    cursor: pointer;
 }
 
-.setting.check input { width: 18px; height: 18px; }
+.rule-head {
+    display: flex;
+    align-items: flex-start;
+    gap: 12px;
+    min-width: 0;
+}
+
+.rule-icon {
+    flex: 0 0 auto;
+    width: 1.6em;
+    font-size: 1.35em;
+    line-height: 1.2;
+    text-align: center;
+}
+
+.rule-text {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+}
+
+.rule-name {
+    font-weight: 700;
+    color: var(--color-heading);
+}
+
+.rule-desc {
+    color: var(--color-text-light);
+    font-size: 0.85em;
+    line-height: 1.35;
+}
+
+/* Výběr jedné z možností (segmentové tlačítko) */
+.segmented {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    padding: 4px;
+    border-radius: 10px;
+    background: var(--color-surface-3);
+}
+
+.segmented label {
+    position: relative;
+    flex: 1 1 auto;
+}
+
+.segmented input {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.segmented span {
+    display: block;
+    padding: 7px 10px;
+    border-radius: 7px;
+    color: var(--color-text-light);
+    font-size: 0.88em;
+    font-weight: 600;
+    text-align: center;
+    white-space: nowrap;
+    transition: background 0.15s, color 0.15s, box-shadow 0.15s;
+}
+
+.segmented label:hover input:not(:disabled):not(:checked) + span {
+    background: rgba(255, 255, 255, 0.6);
+    color: var(--color-text);
+}
+
+.segmented input:checked + span {
+    background: var(--color-surface);
+    color: var(--color-primary);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.15);
+}
+
+.segmented input:focus-visible + span { outline: 2px solid var(--color-primary); outline-offset: 1px; }
+.segmented input:disabled { cursor: default; }
+.segmented input:disabled:not(:checked) + span { opacity: 0.45; }
+
+/* Vypínač (checkbox s role="switch") */
+.switch {
+    -webkit-appearance: none;
+    appearance: none;
+    position: relative;
+    flex: 0 0 auto;
+    width: 46px;
+    height: 26px;
+    margin: 0;
+    border-radius: 999px;
+    background: #cbd0da;
+    cursor: pointer;
+    transition: background 0.2s;
+}
+
+.switch::after {
+    content: '';
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+    transition: transform 0.2s;
+}
+
+.switch:checked { background: var(--color-primary); }
+.switch:checked::after { transform: translateX(20px); }
+.switch:focus-visible { outline: 2px solid var(--color-primary); outline-offset: 2px; }
+.switch:disabled { cursor: default; opacity: 0.55; }
+.room-settings.readonly .rule-switch { cursor: default; }
 
 .settings-note {
-    margin-top: 8px;
-    font-size: 0.8em;
+    margin: 2px 4px 0;
     color: var(--color-text-muted);
+    font-size: 0.8em;
+}
+
+/* Úzký displej: štítky pod nadpisem přes celou šířku, varianty v mřížce po třech */
+@media (max-width: 600px) {
+    .rs-chips { order: 3; flex-basis: 100%; }
+    .rs-body { padding: 10px 8px; }
+    .rule { padding: 10px 12px; }
+    .segmented { display: grid; grid-template-columns: repeat(3, 1fr); }
+    .segmented span { padding: 7px 4px; font-size: 0.82em; }
 }
 
 .room-actions {
@@ -2012,8 +2109,6 @@ button.favor-player-item {
     .turn-banner { font-size: 1em; padding: 8px 10px; }
     .turn-banner.mine { font-size: 1.05em; }
     .pending-banner { font-size: 0.9em; }
-
-    .settings-grid { grid-template-columns: 1fr; }
 }
 
 /* ========================================================================
@@ -2153,7 +2248,7 @@ button.favor-player-item {
 .card-chip-cat_mourek, .card-chip-cat_micka, .card-chip-cat_smudla,
 .card-chip-cat_packa, .card-chip-cat_fousek { background: #fff1de; border-color: #f0a35e; color: #7a4a17; }
 
-/* Druhy událostí: kdo / jak důležité (světlé pozadí i v tmavém motivu) */
+/* Druhy událostí: kdo / jak důležité */
 .message.log-mine { background: #eef2ff; border-left-color: #667eea; }
 .message.log-other { background: #ffffff; border-left-color: #c3c8d6; }
 .message.log-private { background: #f6f0ff; border-left-color: #8b5cf6; }

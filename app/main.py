@@ -75,7 +75,7 @@ def _error_response(request: Request, status: int):
     name = html.escape(config.APP_NAME)
     version = html.escape(APP_VERSION)
     page = f"""<!DOCTYPE html>
-<html lang="cs" data-theme="light">
+<html lang="cs">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">

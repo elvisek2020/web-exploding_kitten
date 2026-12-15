@@ -5,13 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="theme-color" content="#f7f3ed" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#15131c" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#f7f3ed">
     <title>{{PAGE_TITLE}}</title>
     <link rel="icon" type="image/x-icon" href="/static/images/favicon.ico?v={{APP_VERSION}}">
     <link rel="stylesheet" href="/static/style.css?v={{APP_VERSION}}">
-    <!-- Motiv se nastaví před vykreslením, jinak by stránka bliknula (externí soubor kvůli CSP) -->
-    <script src="/static/theme-init.js?v={{APP_VERSION}}"></script>
 </head>
 <body class="{{BODY_CLASS}}">
     <div class="container">
@@ -61,30 +58,80 @@
                     <div id="players-list" class="players-list"></div>
                     <div id="spectators-line" class="spectators-line hidden"></div>
 
-                    <details id="room-settings" class="room-settings" open>
-                        <summary>Pravidla místnosti</summary>
-                        <div class="settings-grid">
-                            <label class="setting">Zaútoč
-                                <select data-setting="attack_mode">
-                                    <option value="plus1">o tah víc, než měl útočník</option>
-                                    <option value="official">2 tahy, při řetězení +2</option>
-                                    <option value="classic">vždy 2 tahy</option>
-                                </select>
+                    <!-- Pravidla: sbalená ukazují jen shrnutí, rozbalená jednotlivé volby -->
+                    <details id="room-settings" class="room-settings">
+                        <summary class="rs-summary">
+                            <span class="rs-title">📜 Pravidla</span>
+                            <span id="settings-summary" class="rs-chips"></span>
+                            <span class="rs-toggle" aria-hidden="true">
+                                <span id="rs-toggle-closed" class="rs-toggle-closed">Zobrazit</span>
+                                <span class="rs-toggle-open">Skrýt</span>
+                                <span class="rs-chevron">▾</span>
+                            </span>
+                        </summary>
+                        <div class="rs-body">
+                            <div class="rule">
+                                <div class="rule-head">
+                                    <span class="rule-icon" aria-hidden="true">⚔️</span>
+                                    <div class="rule-text">
+                                        <span class="rule-name" id="rule-attack-name">Útok</span>
+                                        <span class="rule-desc" id="rule-attack-desc"></span>
+                                    </div>
+                                </div>
+                                <div class="segmented" role="radiogroup" aria-labelledby="rule-attack-name">
+                                    <label><input type="radio" name="rs-attack" value="plus1" data-setting="attack_mode"><span>+1 tah</span></label>
+                                    <label><input type="radio" name="rs-attack" value="official" data-setting="attack_mode"><span>2 a sčítání</span></label>
+                                    <label><input type="radio" name="rs-attack" value="classic" data-setting="attack_mode"><span>Vždy 2</span></label>
+                                </div>
+                            </div>
+                            <div class="rule">
+                                <div class="rule-head">
+                                    <span class="rule-icon" aria-hidden="true">⏱️</span>
+                                    <div class="rule-text">
+                                        <span class="rule-name" id="rule-time-name">Čas na tah</span>
+                                        <span class="rule-desc" id="rule-time-desc"></span>
+                                    </div>
+                                </div>
+                                <div class="segmented" role="radiogroup" aria-labelledby="rule-time-name">
+                                    <label><input type="radio" name="rs-time" value="0" data-setting="turn_seconds"><span>Bez limitu</span></label>
+                                    <label><input type="radio" name="rs-time" value="30" data-setting="turn_seconds"><span>30 s</span></label>
+                                    <label><input type="radio" name="rs-time" value="60" data-setting="turn_seconds"><span>1 min</span></label>
+                                    <label><input type="radio" name="rs-time" value="90" data-setting="turn_seconds"><span>1,5 min</span></label>
+                                    <label><input type="radio" name="rs-time" value="120" data-setting="turn_seconds"><span>2 min</span></label>
+                                </div>
+                            </div>
+                            <label class="rule rule-switch">
+                                <span class="rule-head">
+                                    <span class="rule-icon" aria-hidden="true">🐱</span>
+                                    <span class="rule-text">
+                                        <span class="rule-name">Kočičí karty</span>
+                                        <span class="rule-desc">Pět druhů koček, které samy nic nedělají – hrají se ve dvojicích, trojicích a pěticích.</span>
+                                    </span>
+                                </span>
+                                <input type="checkbox" class="switch" role="switch" data-setting="cat_cards">
                             </label>
-                            <label class="setting">Čas na tah
-                                <select data-setting="turn_seconds">
-                                    <option value="0">bez limitu</option>
-                                    <option value="30">30 s</option>
-                                    <option value="60">1 minuta</option>
-                                    <option value="90">1,5 minuty</option>
-                                    <option value="120">2 minuty</option>
-                                </select>
+                            <label class="rule rule-switch">
+                                <span class="rule-head">
+                                    <span class="rule-icon" aria-hidden="true">🔄</span>
+                                    <span class="rule-text">
+                                        <span class="rule-name">Změna směru</span>
+                                        <span class="rule-desc">Karta, která obrátí pořadí hráčů a ukončí tah bez lízání.</span>
+                                    </span>
+                                </span>
+                                <input type="checkbox" class="switch" role="switch" data-setting="include_reverse">
                             </label>
-                            <label class="setting check"><input type="checkbox" data-setting="cat_cards"> Kočičí karty a kombinace</label>
-                            <label class="setting check"><input type="checkbox" data-setting="include_reverse"> Karta Změna směru</label>
-                            <label class="setting check"><input type="checkbox" data-setting="hard_mode"> Těžší hra (koťátek jako hráčů)</label>
+                            <label class="rule rule-switch">
+                                <span class="rule-head">
+                                    <span class="rule-icon" aria-hidden="true">💣</span>
+                                    <span class="rule-text">
+                                        <span class="rule-name">Těžší hra</span>
+                                        <span class="rule-desc">V balíčku je tolik koťátek, kolik je hráčů (jinak o jedno méně).</span>
+                                    </span>
+                                </span>
+                                <input type="checkbox" class="switch" role="switch" data-setting="hard_mode">
+                            </label>
+                            <p id="settings-note" class="settings-note"></p>
                         </div>
-                        <p id="settings-note" class="settings-note"></p>
                     </details>
 
                     <div class="room-actions">
@@ -163,11 +210,6 @@
         <footer class="footer">
             <div class="footer-inner">
                 <p>{{APP_NAME}} · verze {{APP_VERSION}}</p>
-                <div class="theme-switch" role="group" aria-label="Motiv stránky">
-                    <button type="button" class="theme-option" data-theme-option="auto" title="Podle systému">🖥️<span>Systém</span></button>
-                    <button type="button" class="theme-option" data-theme-option="light" title="Světlý režim">☀️<span>Světlý</span></button>
-                    <button type="button" class="theme-option" data-theme-option="dark" title="Tmavý režim">🌙<span>Tmavý</span></button>
-                </div>
             </div>
         </footer>
     </div>
