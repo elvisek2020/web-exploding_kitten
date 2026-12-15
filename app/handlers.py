@@ -317,6 +317,22 @@ async def handle_set_ready(conn: Conn, data: dict):
     await game_flow.maybe_start_game(lobby)
 
 
+async def handle_rename_lobby(conn: Conn, data: dict):
+    """Zakladatel přejmenuje místnost (název vidí hráči i seznam místností)."""
+    lobby = _lobby(conn)
+    if conn.player_id != lobby.owner_id:
+        raise ClientError("Místnost může přejmenovat jen zakladatel")
+    name = clean_text(data.get("name"))[:config.MAX_LOBBY_NAME_LENGTH].strip()
+    if not name:
+        raise ClientError("Zadej název místnosti")
+    if name != lobby.name:
+        logger.info("Lobby %s renamed: %s -> %s", lobby.lobby_id, lobby.name, name)
+        lobby.name = name
+        _touch(lobby)
+        await send_room_state(lobby)
+        await broadcast_lobby_list()
+
+
 async def handle_update_settings(conn: Conn, data: dict):
     lobby = _lobby(conn)
     if conn.player_id != lobby.owner_id:
@@ -535,6 +551,7 @@ HANDLERS: Dict[str, Handler] = {
     "leave_room": handle_leave_room,
     "set_ready": handle_set_ready,
     "update_settings": handle_update_settings,
+    "rename_lobby": handle_rename_lobby,
     "add_bot": handle_add_bot,
     "remove_bot": handle_remove_bot,
     "restart_game": handle_restart_game,

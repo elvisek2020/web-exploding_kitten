@@ -415,6 +415,28 @@ def test_room_settings_only_owner_and_only_before_game(client):
         assert session_of(lobby_id).settings.turn_seconds == 90
 
 
+def test_owner_renames_room_and_everyone_sees_it(client):
+    with ExitStack() as stack:
+        (alice, _), (bob, _), (cyril, _) = open_players(client, stack, ["Alice", "Bob", "Cyril"])
+        lobby_id = create_room([(alice, None), (bob, None)])
+        bob.send_json({"type": "rename_lobby", "name": "Bobova"})
+        assert "zakladatel" in recv_until(bob, "error")["message"]
+        for bad in ("", "   ", None, 42):
+            alice.send_json({"type": "rename_lobby", "name": bad})
+            assert "název" in recv_until(alice, "error")["message"]
+        alice.send_json({"type": "rename_lobby", "name": "  Páteční\u200b   partie u Alice a Boba  "})
+        room = recv_until(bob, "lobby_state")
+        while room["lobby_name"] == "Testovací místnost":
+            room = recv_until(bob, "lobby_state")
+        # Bílé znaky sjednocené, neviditelné znaky pryč, délka oříznutá
+        assert room["lobby_name"] == "Páteční partie u Alice"[:config.MAX_LOBBY_NAME_LENGTH]
+        assert state.lobbies[lobby_id].name == room["lobby_name"]
+        # Hráč, který si prohlíží seznam místností, vidí nový název
+        listing = recv_until(cyril, "lobby_list")
+        while [lobby["name"] for lobby in listing["lobbies"]] != [room["lobby_name"]]:
+            listing = recv_until(cyril, "lobby_list")
+
+
 def test_spectator_joins_running_game_and_sees_no_hands(client):
     with ExitStack() as stack:
         players, lobby_id = start_game(client, stack, ["Alice", "Bob"])

@@ -759,10 +759,7 @@ function startFromHome(kind) {
     clearSession();
     closeSocket();
     if (kind === 'bots') pendingStart = { type: 'create_lobby', bots: getBotCount() };
-    else if (kind === 'friends') {
-        const roomName = document.getElementById('new-room-name')?.value.trim();
-        pendingStart = roomName ? { type: 'create_lobby', name: roomName } : { type: 'create_lobby' };
-    }
+    else if (kind === 'friends') pendingStart = { type: 'create_lobby' };
     if (kind !== 'join' && pendingInvite) {
         // Hráč si vybral jinou hru než tu z pozvánky
         pendingInvite = null;
@@ -821,6 +818,28 @@ function renderInviteCard() {
     setText('join-btn', invited ? 'Připojit se' : 'Zobrazit místnosti');
 }
 
+// Přejmenování místnosti přímo u nadpisu
+function openRenameForm() {
+    if (!document.getElementById('room-title-row')?.classList.contains('editable')) return;
+    const input = document.getElementById('room-name-edit');
+    if (input) input.value = currentRoomState?.lobby_name || document.getElementById('room-title')?.textContent || '';
+    toggle('room-title-row', false);
+    toggle('rename-room-form', true);
+    input?.focus();
+    input?.select();
+}
+
+function closeRenameForm() {
+    toggle('rename-room-form', false);
+    toggle('room-title-row', true);
+}
+
+function submitRename() {
+    const name = document.getElementById('room-name-edit')?.value.trim();
+    closeRenameForm();
+    if (name && name !== currentRoomState?.lobby_name) send({ type: 'rename_lobby', name });
+}
+
 // =========================================================================
 // Seznam místností
 // =========================================================================
@@ -829,7 +848,7 @@ function updateLobbyBrowser(lobbies) {
     if (!list) return;
     list.innerHTML = '';
     if (lobbies.length === 0) {
-        list.innerHTML = '<div class="no-lobbies">Žádné místnosti. Vytvoř novou!</div>';
+        list.innerHTML = '<div class="no-lobbies">Zatím tu není žádná místnost.<br>Novou hru založíš na úvodu.</div>';
         return;
     }
     const statusMap = { waiting: 'Čeká na hráče', playing: 'Probíhá hra', finished: 'Hra skončila' };
@@ -939,6 +958,13 @@ function renderRoomSettings(room) {
 }
 
 function updateLobby(room) {
+    // Název místnosti: zakladatel ho může přepsat, dokud se nehraje
+    setText('room-title', room.lobby_name);
+    const canRename = room.owner_id === playerId && room.status === 'waiting';
+    document.getElementById('room-title-row')?.classList.toggle('editable', canRename);
+    toggle('rename-room-btn', canRename);
+    if (!canRename) closeRenameForm();
+
     // Boty přidává a odebírá zakladatel, dokud se nehraje
     const canManageBots = room.owner_id === playerId && room.status === 'waiting';
     const list = document.getElementById('players-list');
@@ -1507,9 +1533,6 @@ function initButtons() {
     document.getElementById('player-name')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') document.getElementById('join-btn')?.click();
     });
-    document.getElementById('new-room-name')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') startFromHome('friends');
-    });
     document.getElementById('player-name')?.addEventListener('input', () => {
         document.getElementById('login-name')?.classList.remove('needs-name');
     });
@@ -1517,14 +1540,6 @@ function initButtons() {
         if (e.key === 'Enter') document.getElementById('join-btn')?.click();
     });
 
-    on('create-lobby-btn', () => {
-        const input = document.getElementById('new-lobby-name');
-        send({ type: 'create_lobby', name: input ? input.value.trim() : '' });
-        if (input) input.value = '';
-    });
-    document.getElementById('new-lobby-name')?.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter') document.getElementById('create-lobby-btn')?.click();
-    });
     on('logout-btn', goHome);
 
     on('ready-btn', () => send({ type: 'set_ready', ready: !isReady }));
@@ -1532,6 +1547,16 @@ function initButtons() {
     on('leave-room-btn', goHome);
     on('invite-btn', copyInvite);
     on('add-bot-btn', () => send({ type: 'add_bot' }));
+    on('rename-room-btn', openRenameForm);
+    on('room-title', openRenameForm);
+    on('rename-cancel-btn', closeRenameForm);
+    document.getElementById('rename-room-form')?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        submitRename();
+    });
+    document.getElementById('room-name-edit')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { e.preventDefault(); closeRenameForm(); }
+    });
     document.getElementById('players-list')?.addEventListener('click', (e) => {
         const btn = e.target.closest('[data-remove-bot]');
         if (btn) send({ type: 'remove_bot', player_id: btn.dataset.removeBot });

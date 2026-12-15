@@ -49,8 +49,8 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 
 1. **Úvodní stránka**: Zadejte své jméno (prohlížeč si ho pamatuje) a vyberte způsob hry:
    - **Hra proti botům** – zvolte počet soupeřů (1–4) a hra začne hned
-   - **Hra s přáteli** – založí místnost (název je nepovinný), do které pošlete pozvánku 🔗
-   - **Připojit se ke hře** – seznam místností (s odkazem z pozvánky rovnou do pozvané místnosti)
+   - **Hra s přáteli** – založí místnost, do které pošlete pozvánku 🔗 (zakladatel ji v místnosti přejmenuje kliknutím na název ✏️)
+   - **Připojit se ke hře** – seznam místností, nové se zakládají jen na úvodu (s odkazem z pozvánky rovnou do pozvané místnosti)
 2. **Výběr místnosti**: Ze seznamu se připojte do existující místnosti nebo se dívejte na rozehranou hru
 3. **Lobby**: Počkejte na další hráče (minimálně 2, maximálně 5), případně místnost doplňte tlačítkem "🤖 Přidat bota", a klikněte na "Připraven"
 4. **Hraní**:
@@ -308,6 +308,7 @@ web-exploding_kitten/
 | `join_lobby` | `lobby_id`, `spectate`? | Vstup do místnosti (`spectate: true` = divák) |
 | `leave_room` | – | Odchod z místnosti |
 | `set_ready` | `ready` | Připravenost; hra začne, když jsou připraveni všichni (2–5) |
+| `rename_lobby` | `name` | Přejmenování místnosti (jen zakladatel) |
 | `update_settings` | `settings` | Pravidla místnosti (jen zakladatel, před hrou) |
 | `add_bot` / `remove_bot` | – / `player_id` | Přidání a odebrání bota (jen zakladatel, před hrou; zruší připravenost lidí) |
 | `play_card` | `card_id`, `target_player_id`? | Zahrání karty; Nené se hraje stejně |

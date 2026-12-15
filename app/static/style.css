@@ -215,31 +215,6 @@ header h1 {
     background: #c82333;
 }
 
-.create-lobby-form {
-    display: flex;
-    gap: 10px;
-    margin-bottom: 10px;
-}
-
-.create-lobby-form input {
-    flex: 1;
-    padding: 12px;
-    font-size: 16px;
-    border: 2px solid var(--color-border);
-    border-radius: 8px;
-    outline: none;
-    transition: border-color 0.3s;
-}
-
-.create-lobby-form input:focus {
-    border-color: var(--color-primary);
-}
-
-.create-lobby-form button {
-    width: auto !important;
-    white-space: nowrap;
-}
-
 .lobby-box {
     min-width: 500px;
 }
@@ -249,6 +224,72 @@ header h1 {
     color: var(--color-primary);
     text-align: center;
 }
+
+/* Název místnosti: zakladatel ho přepíše kliknutím (✏️ nebo na název) */
+.room-title-row {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.lobby-box .room-title-row h2 { margin-bottom: 0; }
+
+.room-title-row.editable h2 {
+    cursor: text;
+    border-bottom: 2px dashed transparent;
+}
+
+.room-title-row.editable h2:hover { border-bottom-color: var(--color-primary-soft); }
+
+.rename-room-btn {
+    width: 34px;
+    height: 34px;
+    border: 2px solid var(--color-border);
+    border-radius: 50%;
+    background: var(--color-surface);
+    font-size: 0.95em;
+    cursor: pointer;
+}
+
+.rename-room-btn:hover { border-color: var(--color-primary); }
+
+.rename-room-form {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.rename-room-form input {
+    flex: 0 1 320px;
+    min-width: 0;
+    padding: 8px 12px;
+    border: 2px solid var(--color-primary);
+    border-radius: 10px;
+    box-shadow: 0 0 0 3px var(--color-primary-soft);
+    color: var(--color-primary);
+    font-size: 1.3em;
+    font-weight: bold;
+    text-align: center;
+    outline: none;
+}
+
+.rename-room-form button {
+    width: 40px;
+    height: 40px;
+    flex: none;
+    border: none;
+    border-radius: 10px;
+    font-size: 1.1em;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.rename-save { background: var(--color-primary); color: #fff; }
+.rename-cancel { background: var(--color-surface-3); color: var(--color-text); }
 
 .players-list {
     margin-bottom: 20px;
@@ -948,14 +989,6 @@ header h1 {
         max-width: 100%;
     }
 
-    .create-lobby-form {
-        flex-direction: column;
-    }
-
-    .create-lobby-form button {
-        width: 100% !important;
-    }
-    
     .login-box input {
         font-size: 16px; /* Prevents zoom on iOS */
         padding: 14px;
@@ -1689,24 +1722,6 @@ body:not([data-screen="login-screen"]) .home-only { display: none !important; }
     }
 }
 
-/* Název místnosti u Hry s přáteli */
-.room-name-input {
-    width: 100%;
-    margin: 6px 0 12px;
-    padding: 10px 12px;
-    border: 2px solid var(--color-border);
-    border-radius: 10px;
-    font-size: 15px;
-    text-align: center;
-    outline: none;
-    transition: border-color 0.2s, box-shadow 0.2s;
-}
-
-.room-name-input:focus {
-    border-color: var(--accent);
-    box-shadow: 0 0 0 3px var(--accent-soft);
-}
-
 /* Mobil a úzké okno: karty pod sebou, ikona vlevo, text vpravo */
 @media (max-width: 900px) {
     .mode-grid {
@@ -1742,7 +1757,6 @@ body:not([data-screen="login-screen"]) .home-only { display: none !important; }
     .mode-card h2 { grid-area: title; font-size: 1.1em; }
     .mode-card p { grid-area: text; font-size: 0.9em; }
     .mode-card .bot-count { grid-area: extra; justify-self: start; margin: 8px 0 0; }
-    .mode-card .room-name-input { grid-area: extra; margin: 8px 0 0; text-align: left; }
     .mode-card .mode-btn { grid-area: btn; margin-top: 10px; }
 }
 
@@ -2394,23 +2408,6 @@ button.favor-player-item {
 /* ========================================================================
    Převzato z verze 09/2026: průběh hry se štítky karet, dialogy, odpočty
    ======================================================================== */
-.create-lobby-form {
-    display: flex;
-    align-items: stretch;
-    gap: 10px;
-}
-
-.create-lobby-form input,
-.create-lobby-form button {
-    box-sizing: border-box;
-    margin: 0;
-}
-
-.create-lobby-form button {
-    width: auto !important;
-    white-space: nowrap;
-}
-
 .btn-danger {
     padding: 12px 24px;
     font-size: 16px;

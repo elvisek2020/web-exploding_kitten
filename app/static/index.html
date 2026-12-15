@@ -52,7 +52,6 @@
                             <div class="mode-icon" aria-hidden="true">🎉</div>
                             <h2 id="mode-friends-title">Hra s přáteli</h2>
                             <p>Založ místnost a pošli kamarádům pozvánku. Volná místa můžeš doplnit boty.</p>
-                            <input type="text" id="new-room-name" class="room-name-input" placeholder="Název místnosti (nepovinné)" maxlength="22" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Název místnosti">
                             <button id="create-game-btn" class="mode-btn" type="button">Založit hru</button>
                         </section>
 
@@ -73,10 +72,6 @@
                 <div class="box lobby-browser-box">
                     <h2>Herní místnosti</h2>
                     <div id="lobbies-list" class="lobbies-list"></div>
-                    <div class="create-lobby-form">
-                        <input type="text" id="new-lobby-name" placeholder="Název nové místnosti" maxlength="22" autocomplete="off" spellcheck="false" aria-label="Název nové místnosti">
-                        <button id="create-lobby-btn" class="btn-primary">Vytvořit místnost</button>
-                    </div>
                     <button id="logout-btn" class="btn-secondary">&larr; Zpět na úvod</button>
                 </div>
             </div>
@@ -84,7 +79,16 @@
             <!-- Místnost -->
             <div id="lobby-screen" class="screen hidden">
                 <div class="box lobby-box">
-                    <h2 id="room-title">Místnost</h2>
+                    <!-- Název místnosti: zakladatel ho přepíše kliknutím na název nebo ✏️ -->
+                    <div id="room-title-row" class="room-title-row">
+                        <h2 id="room-title">Místnost</h2>
+                        <button id="rename-room-btn" class="rename-room-btn hidden" type="button" title="Přejmenovat místnost" aria-label="Přejmenovat místnost">✏️</button>
+                    </div>
+                    <form id="rename-room-form" class="rename-room-form hidden">
+                        <input type="text" id="room-name-edit" maxlength="22" autocomplete="off" spellcheck="false" enterkeyhint="done" aria-label="Název místnosti">
+                        <button type="submit" class="rename-save" title="Uložit název" aria-label="Uložit název">✓</button>
+                        <button type="button" id="rename-cancel-btn" class="rename-cancel" title="Zrušit" aria-label="Zrušit přejmenování">✕</button>
+                    </form>
                     <div id="players-list" class="players-list"></div>
                     <button id="add-bot-btn" class="add-bot-btn hidden" type="button">🤖 Přidat bota</button>
                     <div id="spectators-line" class="spectators-line hidden"></div>
