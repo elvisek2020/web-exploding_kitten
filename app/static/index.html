@@ -15,6 +15,8 @@
         <header class="app-header">
             <h1 id="main-title" class="main-title" title="Klikni pro obnovení stránky">{{APP_NAME}}</h1>
             <div class="header-tools">
+                <a class="icon-btn home-only user-only" href="/super_power" title="Super Power" aria-label="Super Power">🔐</a>
+                <a class="icon-btn home-only admin-only" href="/" title="Normální přihlášení" aria-label="Normální přihlášení">🏠</a>
                 <button id="rules-btn" class="icon-btn" type="button" title="Jak hrát" aria-label="Jak hrát">❓</button>
                 <button id="sound-btn" class="icon-btn" type="button" title="Vypnout zvuk" aria-label="Zvuk" aria-pressed="true">🔊</button>
             </div>
@@ -50,6 +52,7 @@
                             <div class="mode-icon" aria-hidden="true">🎉</div>
                             <h2 id="mode-friends-title">Hra s přáteli</h2>
                             <p>Založ místnost a pošli kamarádům pozvánku. Volná místa můžeš doplnit boty.</p>
+                            <input type="text" id="new-room-name" class="room-name-input" placeholder="Název místnosti (nepovinné)" maxlength="22" autocomplete="off" spellcheck="false" enterkeyhint="go" aria-label="Název místnosti">
                             <button id="create-game-btn" class="mode-btn" type="button">Založit hru</button>
                         </section>
 
@@ -62,10 +65,6 @@
                     </div>
 
                     <div id="login-error" class="error-message" role="alert"></div>
-                    <div class="login-links">
-                        <a class="user-only" href="/super_power">🔐 Super Power</a>
-                        <a class="admin-only" href="/">&larr; Normální přihlášení</a>
-                    </div>
                 </div>
             </div>
 
@@ -178,10 +177,10 @@
             <!-- Hra -->
             <div id="game-screen" class="screen hidden">
                 <div class="game-container">
-                    <div id="turn-banner" class="turn-banner hidden" role="status" aria-live="polite"></div>
-                    <div id="pending-banner" class="pending-banner hidden" role="status" aria-live="polite">
-                        <div id="pending-text" class="pending-text"></div>
-                        <div class="countdown"><div id="pending-bar" class="countdown-bar"></div></div>
+                    <!-- Lišta tahu: kdo hraje, a během okna pro Nené i zahraná akce s odpočtem (nic se neposouvá) -->
+                    <div id="turn-banner" class="turn-banner hidden" role="status" aria-live="polite">
+                        <span id="turn-text" class="turn-text"></span>
+                        <div id="pending-progress" class="turn-progress hidden"><div id="pending-bar" class="countdown-bar"></div></div>
                     </div>
 
                     <div class="deck-players-row">
@@ -216,7 +215,7 @@
                         <button id="combo-btn" class="btn-secondary" aria-pressed="false" title="Vyber 2 nebo 3 stejné karty, nebo 5 různých">🃏 Kombinace</button>
                         <button id="play-combo-btn" class="btn-primary hidden">Zahrát kombinaci</button>
                         <button id="restart-game-btn" class="btn-primary hidden">Začít novou hru</button>
-                        <button id="leave-room-btn" class="btn-secondary hidden">Zpět do místností</button>
+                        <button id="leave-room-btn" class="btn-secondary hidden">🏠 Zpět na úvod</button>
                         <button id="leave-game-btn" class="btn-secondary hidden">🚪 Opustit hru</button>
                     </div>
 
@@ -293,7 +292,7 @@
             <h3 id="rules-title">Jak hrát</h3>
             <p><strong>Cíl:</strong> nevybuchnout. Vyhrává poslední hráč, který přežije.</p>
             <p><strong>Tah:</strong> zahraj libovolně karet (nebo žádnou) a tah ukonči líznutím karty. Lízneš-li Výbušné koťátko a nemáš Zneškodni, vypadáváš.</p>
-            <p><strong>Nené:</strong> každá zahraná karta chvíli čeká (ukazuje to odpočet). Během něj ji kdokoliv může zrušit kartou Nené – a na Nené se dá odpovědět dalším Nené.</p>
+            <p><strong>Nené:</strong> každá zahraná karta chvilku čeká (lišta nahoře se během ní vyprazdňuje a karta Nené v ruce bliká). Během ní ji kdokoliv může zrušit kartou Nené – a na Nené se dá odpovědět dalším Nené.</p>
             <p><strong>Časový limit:</strong> pokud to pravidla místnosti zapínají, po vypršení času se za hráče lízne automaticky. Odpojenému hráči se lízne po krátké době.</p>
             <p><strong>Boti 🤖:</strong> chybí spoluhráči? Na úvodní stránce zvol „Hra proti botům“, nebo v místnosti přidej boty tlačítkem „Přidat bota“ (umí to zakladatel místnosti). Hrají sami, umí zahrát i Nené a do balíčku nešmírují – vědí jen to, co by věděl hráč na jejich místě.</p>
             <h4>Karty</h4>

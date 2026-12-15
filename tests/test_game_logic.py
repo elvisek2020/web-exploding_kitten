@@ -543,3 +543,16 @@ def test_cards_are_conserved_through_a_random_game():
                 end_turn(s)
         assert len(all_card_ids(s)) + exploded == total
         assert len(set(all_card_ids(s))) == len(all_card_ids(s))
+
+
+def test_every_card_type_has_existing_image():
+    """Každá karta (i kočičí) má obrázek a soubor opravdu existuje."""
+    from pathlib import Path
+
+    from app import game_logic
+
+    static = Path(game_logic.__file__).parent / "static"
+    for card_type in CardType:
+        asset = game_logic.CARD_DEFINITIONS[card_type]["asset_path"]
+        assert asset.startswith("/static/"), card_type
+        assert (static / asset.removeprefix("/static/")).is_file(), card_type

@@ -47,9 +47,9 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 
 ### Základní workflow
 
-1. **Úvodní stránka**: Zadejte své jméno a vyberte způsob hry:
+1. **Úvodní stránka**: Zadejte své jméno (prohlížeč si ho pamatuje) a vyberte způsob hry:
    - **Hra proti botům** – zvolte počet soupeřů (1–4) a hra začne hned
-   - **Hra s přáteli** – založí místnost, do které pošlete pozvánku 🔗
+   - **Hra s přáteli** – založí místnost (název je nepovinný), do které pošlete pozvánku 🔗
    - **Připojit se ke hře** – seznam místností (s odkazem z pozvánky rovnou do pozvané místnosti)
 2. **Výběr místnosti**: Ze seznamu se připojte do existující místnosti nebo se dívejte na rozehranou hru
 3. **Lobby**: Počkejte na další hráče (minimálně 2, maximálně 5), případně místnost doplňte tlačítkem "🤖 Přidat bota", a klikněte na "Připraven"
@@ -57,7 +57,7 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
    - Hrajte karty z ruky kliknutím na ně
    - Lízejte kartu z balíčku, pokud nemáte co hrát
    - Cíl: Přežít jako poslední živý hráč
-5. **Konec hry**: Po dokončení hry můžete začít novou hru pomocí tlačítka "Začít novou hru"
+5. **Konec hry**: Po dokončení hry můžete začít novou hru pomocí tlačítka "Začít novou hru", nebo se vrátit na úvod ("🏠 Zpět na úvod"; na úvod vede i odchod z místnosti)
 
 ### Herní pravidla
 
@@ -179,7 +179,7 @@ Heslo pro admin režim Super Power se nastavuje **jen přes proměnnou prostřed
 | `MAX_LOBBY_NAME_LENGTH` | `22` | Max. délka názvu místnosti |
 | `LOBBY_INACTIVITY_TIMEOUT` | `1800` | Po kolika sekundách neaktivity se místnost smaže |
 | `TURN_TIMEOUT_SECONDS` | `60` | Výchozí časový limit tahu pro nové místnosti (0 = bez limitu; místnost si ho může změnit) |
-| `NOPE_WINDOW_SECONDS` | `4` | Jak dlouho čeká zahraná karta na Nené (0 = provede se hned) |
+| `NOPE_WINDOW_SECONDS` | `1.5` | Jak dlouho čeká zahraná karta na Nené (0 = provede se hned); boti na Nené reagují v první třetině okna |
 | `CHOICE_TIMEOUT_SECONDS` | `20` | Čas na volbu hráče (kterou kartu dát, kam vrátit koťátko, co vzít z odhazovacího balíčku) |
 | `DISCONNECTED_TURN_SECONDS` | `15` | Po kolika sekundách se za odpojeného hráče na tahu lízne automaticky |
 | `BOT_THINK_SECONDS` | `1.2` | Jak dlouho bot „přemýšlí“ před tahem, volbou nebo Nené (+ náhodně až o polovinu víc) |
@@ -276,7 +276,8 @@ web-exploding_kitten/
 │       ├── super_power.js     # Doplněk pro admin rozhraní
 │       ├── style.css          # Styly (barvy přes tokeny --color-…)
 │       ├── version.json       # Verze aplikace RRRRMMDD.HHMM (mění se ručně)
-│       ├── cards/placeholder/ # Obrázky karet
+│       ├── cards/placeholder/ # Obrázky akčních karet (PNG)
+│       ├── cards/cats/        # Obrázky kočičích karet (SVG)
 │       └── sounds/            # Zvukové soubory (mp3 + wav)
 ├── tests/                     # pytest: herní logika, WebSocket API, bezpečnost, boti
 ├── generate_sounds.py         # Pomocný skript na placeholder zvuky

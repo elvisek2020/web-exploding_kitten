@@ -274,11 +274,20 @@ def _situation(s: GameSession) -> tuple:
             len(s.draw_pile), len(s.discard_pile), s.pending_turns.get(s.current_player_id))
 
 
+def _think_seconds(s: GameSession) -> float:
+    """Jak dlouho bot „přemýšlí“. Na Nené je jen krátké okno - bot musí stihnout
+    zareagovat nejpozději v jeho první polovině."""
+    think = max(config.BOT_THINK_SECONDS, 0.0)
+    if s.pending_action and config.NOPE_WINDOW_SECONDS > 0:
+        think = min(think, config.NOPE_WINDOW_SECONDS / 3)
+    return think
+
+
 def _is_due(lobby: Lobby, now: float) -> bool:
     key = _situation(lobby.session)
     entry = _due.get(lobby.lobby_id)
     if not entry or entry[0] != key:
-        think = max(config.BOT_THINK_SECONDS, 0.0)
+        think = _think_seconds(lobby.session)
         entry = (key, now + think + (rng.uniform(0, think / 2) if think else 0.0))
         _due[lobby.lobby_id] = entry
     return now >= entry[1]

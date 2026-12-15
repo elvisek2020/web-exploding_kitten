@@ -60,7 +60,7 @@ REGISTRY_DISCONNECT_TTL = _int("REGISTRY_DISCONNECT_TTL", 300)
 # Výchozí časový limit tahu pro nové místnosti (0 = bez limitu); lze změnit v místnosti
 TURN_TIMEOUT_SECONDS = _int("TURN_TIMEOUT_SECONDS", 60)
 # Jak dlouho mají hráči na zahrání Nené, než se akce vyhodnotí (0 = hned)
-NOPE_WINDOW_SECONDS = _float("NOPE_WINDOW_SECONDS", 4)
+NOPE_WINDOW_SECONDS = _float("NOPE_WINDOW_SECONDS", 1.5)
 # Volba hráče (kterou kartu dát, kam vrátit koťátko, co vzít z odhazovacího balíčku)
 CHOICE_TIMEOUT_SECONDS = _float("CHOICE_TIMEOUT_SECONDS", 20)
 # Odpojený hráč na tahu: po této době se za něj automaticky lízne

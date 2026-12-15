@@ -40,7 +40,7 @@ let openChoiceKey = null;
 
 const gameLog = [];
 const MAX_HISTORY = 300;
-const MAX_CHAT_MESSAGES = 4;
+const MAX_CHAT_MESSAGES = 6;
 let lastTurnOwner = null;
 let titleBlink = null;
 const baseTitle = document.title;
@@ -134,6 +134,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const nameInput = document.getElementById('player-name');
     if (playerName && nameInput) nameInput.value = playerName;
 
+    document.body.dataset.screen = visibleScreen() || 'login-screen';
     updateSoundButton();
     initModals();
     initButtons();
@@ -535,6 +536,7 @@ function describeChoice(m) {
 function showScreen(screenId) {
     document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
     document.getElementById(screenId)?.classList.remove('hidden');
+    document.body.dataset.screen = screenId;
 }
 
 function visibleScreen() {
@@ -749,6 +751,7 @@ function startFromHome(kind) {
         return;
     }
     nameBox?.classList.remove('needs-name');
+    storageSet(localStorage, 'player_name', name);
     const msg = { type: 'join', name };
     const pwd = document.getElementById('player-password')?.value.trim();
     if (isAdminPage && pwd) msg.password = pwd;
@@ -756,7 +759,10 @@ function startFromHome(kind) {
     clearSession();
     closeSocket();
     if (kind === 'bots') pendingStart = { type: 'create_lobby', bots: getBotCount() };
-    else if (kind === 'friends') pendingStart = { type: 'create_lobby' };
+    else if (kind === 'friends') {
+        const roomName = document.getElementById('new-room-name')?.value.trim();
+        pendingStart = roomName ? { type: 'create_lobby', name: roomName } : { type: 'create_lobby' };
+    }
     if (kind !== 'join' && pendingInvite) {
         // Hráč si vybral jinou hru než tu z pozvánky
         pendingInvite = null;
@@ -764,6 +770,12 @@ function startFromHome(kind) {
         renderInviteCard();
     }
     connectWebSocket(msg);
+}
+
+// Zpět na úvod: odhlášení opustí i místnost (server odpoví leave_ok)
+function goHome() {
+    if (ws?.readyState === WebSocket.OPEN) send({ type: 'logout' });
+    else { clearSession(); closeSocket(); showScreen('login-screen'); }
 }
 
 function getBotCount() {
@@ -1075,53 +1087,52 @@ function renderPlayers(state) {
 
 function renderBanners(state, me, myTurn) {
     const banner = document.getElementById('turn-banner');
+    if (!banner) return;
     const current = state.players.find(p => p.player_id === state.current_player_id);
-    if (banner) {
-        let text = '';
-        let cls = 'turn-banner';
-        if (state.status === 'finished') {
-            const winner = state.players.find(p => p.player_id === state.winner_id);
-            text = winner ? `🎉 Vítězství: ${winner.name}!` : '🏁 Hra skončila';
-            cls += ' finished';
-        } else if (myTurn) {
-            const turns = state.pending_turns?.[playerId] || 1;
-            text = turns > 1 ? `🎯 Jsi na tahu! Zbývají ti ${turns} ${czPlural(turns, 'tah', 'tahy', 'tahů')}.` : '🎯 Jsi na tahu!';
-            cls += ' mine';
-        } else if (me && !me.alive) {
-            text = `💀 Vypadl(a) jsi – hru sleduješ dál. Na tahu: ${current?.name || '?'}`;
-        } else if (current) {
-            text = `${isSpectator ? '👀 ' : ''}Na tahu: ${current.name}`;
-        }
-        banner.textContent = text;
-        banner.className = cls;
-        banner.classList.toggle('hidden', !text);
+    let text = '';
+    let cls = 'turn-banner';
+    if (state.status === 'finished') {
+        const winner = state.players.find(p => p.player_id === state.winner_id);
+        text = winner ? `🎉 Vítězství: ${winner.name}!` : '🏁 Hra skončila';
+        cls += ' finished';
+    } else if (myTurn) {
+        const turns = state.pending_turns?.[playerId] || 1;
+        text = turns > 1 ? `🎯 Jsi na tahu! Zbývají ti ${turns} ${czPlural(turns, 'tah', 'tahy', 'tahů')}.` : '🎯 Jsi na tahu!';
+        cls += ' mine';
+    } else if (me && !me.alive) {
+        text = `💀 Vypadl(a) jsi – hru sleduješ dál. Na tahu: ${current?.name || '?'}`;
+    } else if (current) {
+        text = `${isSpectator ? '👀 ' : ''}Na tahu: ${current.name}`;
     }
 
-    const pending = document.getElementById('pending-banner');
-    const pa = state.pending_action;
-    const pc = state.pending_choice;
-    if (pending) {
-        let text = '';
-        if (pa) {
-            const canNope = !isSpectator && me?.alive && (me.hand || []).some(c => c.type === 'NOPE');
-            text = `${pa.player_name} hraje ${describeAction(pa)}`;
-            if (pa.nopes) text += pa.cancelled ? ' – zatím ZRUŠENO Nené' : ' – Nené přebito dalším Nené';
-            if (canNope) text += pa.nopes ? ' · Můžeš odpovědět dalším Nené' : ' · Můžeš zahrát Nené!';
-            else text += ' · čeká se na Nené…';
-            pending.classList.toggle('can-nope', canNope);
-        } else if (pc) {
-            const texts = {
-                favor: `${pc.chooser_name} vybírá kartu pro hráče ${pc.beneficiary_name}`,
-                defuse: `${pc.chooser_name} tajně vrací Výbušné koťátko do balíčku`,
-                five: `${pc.chooser_name} vybírá kartu z odhazovacího balíčku`,
-            };
-            text = `🤔 ${texts[pc.kind] || 'Čeká se na volbu hráče'}`;
-            pending.classList.remove('can-nope');
-        }
-        setText('pending-text', text);
-        pending.classList.toggle('hidden', !text);
-        pending.classList.toggle('cancelled', !!pa?.cancelled);
+    // Zahraná akce (okno pro Nené) nebo volba hráče: text i odpočet jsou přímo v liště,
+    // takže se při každé zahrané kartě nic neposouvá
+    const playing = state.status === 'playing';
+    const pa = playing ? state.pending_action : null;
+    const pc = playing ? state.pending_choice : null;
+    let canNope = false;
+    if (pa) {
+        canNope = !isSpectator && !!me?.alive && (me.hand || []).some(c => c.type === 'NOPE');
+        text = `⚡ ${pa.player_id === playerId ? 'Hraješ' : `${pa.player_name} hraje`} ${describeAction(pa)}`;
+        if (pa.nopes) text += pa.cancelled ? ' – zrušeno Nené' : ' – Nené přebito dalším Nené';
+        if (canNope) text += pa.nopes ? ' · odpověz Nené!' : ' · Nené?';
+        cls = 'turn-banner pending';
+    } else if (pc) {
+        const texts = {
+            favor: `${pc.chooser_name} vybírá kartu pro hráče ${pc.beneficiary_name}`,
+            defuse: `${pc.chooser_name} tajně vrací Výbušné koťátko do balíčku`,
+            five: `${pc.chooser_name} vybírá kartu z odhazovacího balíčku`,
+        };
+        text = `🤔 ${texts[pc.kind] || 'Čeká se na volbu hráče'}`;
+        cls = 'turn-banner pending';
     }
+    setText('turn-text', text);
+    banner.title = text;
+    banner.className = cls;
+    banner.classList.toggle('can-nope', canNope);
+    banner.classList.toggle('cancelled', !!pa?.cancelled);
+    banner.classList.toggle('hidden', !text);
+    toggle('pending-progress', !!(pa || pc));
 }
 
 // Upozornění, že jsem na tahu: pípnutí, vibrace a blikající titulek na pozadí
@@ -1167,8 +1178,7 @@ function buildCard(card, { mini = false } = {}) {
     }
     el.innerHTML = `
         ${card.asset_path ? '' : `<div class="card-icon" aria-hidden="true">${escapeHtml(card.icon || '🐱')}</div>`}
-        <div class="card-title">${escapeHtml(card.title)}</div>
-        ${mini ? '' : `<div class="card-description">${escapeHtml(card.description)}</div>`}`;
+        <div class="card-title">${escapeHtml(card.title)}</div>`;
     el.title = mini ? card.title : `${card.title} – ${card.description}`;
     return el;
 }
@@ -1203,24 +1213,12 @@ function renderHand(hand, state, myTurn, busy) {
         if (comboMode) el.setAttribute('aria-pressed', comboSelection.has(card.id) ? 'true' : 'false');
         el.setAttribute('aria-label', `${card.title}. ${card.description}${active ? '' : ' (teď nelze zahrát)'}`);
 
-        // Popis karty jde zobrazit vždy (i u karet, které teď nejdou zahrát)
-        let pressTimer = null;
-        let longPress = false;
-        el.addEventListener('touchstart', () => {
-            longPress = false;
-            pressTimer = setTimeout(() => { longPress = true; el.classList.toggle('show-description'); }, 450);
-        }, { passive: true });
-        el.addEventListener('touchend', () => clearTimeout(pressTimer));
-        el.addEventListener('touchmove', () => clearTimeout(pressTimer), { passive: true });
-        el.addEventListener('click', (e) => {
-            if (longPress) { longPress = false; e.preventDefault(); return; }
-            if (active) onCardActivated(card);
-        });
+        // Popis karty je jen v bublině (title) a v aria-label
+        el.addEventListener('click', () => { if (active) onCardActivated(card); });
         el.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
+            if ((e.key === 'Enter' || e.key === ' ') && active) {
                 e.preventDefault();
-                if (active) onCardActivated(card);
-                else el.classList.toggle('show-description');
+                onCardActivated(card);
             }
         });
         handDiv.appendChild(el);
@@ -1421,6 +1419,22 @@ function startTimers(state) {
     }
     ensureTimerLoop();
     tickTimers();
+    animatePendingBar();
+}
+
+// Odpočet v liště tahu: plynulá CSS animace od zbývajícího podílu k nule
+// (okno pro Nené trvá jen chvilku, krokování po 200 ms by bylo trhané)
+function animatePendingBar() {
+    const bar = document.getElementById('pending-bar');
+    if (!bar) return;
+    const t = timers.action || timers.choice;
+    bar.style.transition = 'none';
+    if (!t || !t.end) { bar.style.width = '0%'; return; }
+    const left = Math.max(0, (t.end - performance.now()) / 1000);
+    bar.style.width = `${Math.min(100, (left / t.total) * 100)}%`;
+    void bar.offsetWidth;  // přepočet stylu, aby přechod začal od aktuální šířky
+    bar.style.transition = `width ${left}s linear`;
+    bar.style.width = '0%';
 }
 
 function ensureTimerLoop() {
@@ -1436,8 +1450,6 @@ function tickTimers() {
     updateReconnectCountdowns();
     const now = performance.now();
     const fraction = (t) => t && t.end ? Math.max(0, Math.min(1, (t.end - now) / (t.total * 1000))) : 0;
-    const bar = document.getElementById('pending-bar');
-    if (bar) bar.style.width = `${Math.round((timers.action ? fraction(timers.action) : fraction(timers.choice)) * 100)}%`;
     const choiceBar = document.getElementById('choice-bar');
     if (choiceBar) choiceBar.style.width = `${Math.round(fraction(timers.choice) * 100)}%`;
 
@@ -1495,6 +1507,9 @@ function initButtons() {
     document.getElementById('player-name')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') document.getElementById('join-btn')?.click();
     });
+    document.getElementById('new-room-name')?.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') startFromHome('friends');
+    });
     document.getElementById('player-name')?.addEventListener('input', () => {
         document.getElementById('login-name')?.classList.remove('needs-name');
     });
@@ -1510,14 +1525,11 @@ function initButtons() {
     document.getElementById('new-lobby-name')?.addEventListener('keydown', (e) => {
         if (e.key === 'Enter') document.getElementById('create-lobby-btn')?.click();
     });
-    on('logout-btn', () => {
-        if (ws?.readyState === WebSocket.OPEN) send({ type: 'logout' });
-        else { clearSession(); closeSocket(); showScreen('login-screen'); }
-    });
+    on('logout-btn', goHome);
 
     on('ready-btn', () => send({ type: 'set_ready', ready: !isReady }));
-    on('leave-btn', () => send({ type: 'leave_room' }));
-    on('leave-room-btn', () => send({ type: 'leave_room' }));
+    on('leave-btn', goHome);
+    on('leave-room-btn', goHome);
     on('invite-btn', copyInvite);
     on('add-bot-btn', () => send({ type: 'add_bot' }));
     document.getElementById('players-list')?.addEventListener('click', (e) => {
@@ -1555,7 +1567,7 @@ function initButtons() {
             message: 'Ze hry vypadneš a do této partie se už nevrátíš.\nOstatní hrají dál.',
             okText: 'Opustit hru', cancelText: 'Hrát dál', danger: true,
         });
-        if (ok) send({ type: 'leave_room' });
+        if (ok) goHome();
     });
     on('close-modal-btn', () => closeModal('see-future-modal'));
     on('history-btn', () => { renderHistory(); openModal('history-modal'); });

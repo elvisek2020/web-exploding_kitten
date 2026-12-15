@@ -282,6 +282,17 @@ def test_bot_answers_favor_with_nope(client, monkeypatch):
         assert nope["player_name"] == bot.name and nope["cancelled"] is True
 
 
+def test_bot_nope_reaction_fits_short_window(monkeypatch):
+    """Okno pro Nené je krátké (výchozí 1 s): bot musí zareagovat včas,
+    i s náhodnou přirážkou až o polovinu času na rozmyšlenou."""
+    monkeypatch.setattr(config, "BOT_THINK_SECONDS", 1.2)
+    monkeypatch.setattr(config, "NOPE_WINDOW_SECONDS", 1)
+    s, _, _ = make_session([card(CardType.NOPE, "n1")])
+    assert bots._think_seconds(s) == 1.2
+    s.pending_action = {"id": 1, "player_id": "hum", "nopes": 0}
+    assert bots._think_seconds(s) * 1.5 <= 0.5
+
+
 def test_create_lobby_with_bots_starts_game_at_once(client):
     """Hra proti botům z úvodní stránky: místnost s boty a hra hned běží."""
     with ExitStack() as stack:
