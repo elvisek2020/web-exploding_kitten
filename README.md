@@ -19,6 +19,7 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 - ✅ **Tohle si vezmu** – kartu vybírá ten, kdo ji dává
 - ✅ **Časový limit tahu** (volitelný) – po vypršení se za hráče lízne automaticky; odpojenému hráči už po krátké době, hra se nezasekne
 - ✅ **Pravidla místnosti** – řetězení Zaútoč, časový limit, kočičí karty, Změna směru, těžší hra (koťátek jako hráčů)
+- ✅ **Hra s boty** – zakladatel doplní místnost boty 🤖; hrají sami (Nené, krádeže, Pohlédni do budoucnosti) a vědí jen to, co by věděl hráč na jejich místě
 - ✅ Náhodně vylosovaný začínající hráč
 - ✅ **Diváci** – do rozehrané hry se dá připojit jako divák; po skončení si divák přisedne, pokud je místo
 
@@ -48,7 +49,7 @@ Jednoduchá online hra pro 2-5 hráčů. Hráči si vybírají z herních místn
 
 1. **Připojení**: Zadejte své jméno a klikněte na "Přihlásit"
 2. **Výběr místnosti**: Připojte se do existující místnosti, nebo si vytvořte vlastní
-3. **Lobby**: Počkejte na další hráče (minimálně 2, maximálně 5) a klikněte na "Připraven"
+3. **Lobby**: Počkejte na další hráče (minimálně 2, maximálně 5), případně místnost doplňte tlačítkem "🤖 Přidat bota", a klikněte na "Připraven"
 4. **Hraní**:
    - Hrajte karty z ruky kliknutím na ně
    - Lízejte kartu z balíčku, pokud nemáte co hrát
@@ -178,6 +179,7 @@ Heslo pro admin režim Super Power se nastavuje **jen přes proměnnou prostřed
 | `NOPE_WINDOW_SECONDS` | `4` | Jak dlouho čeká zahraná karta na Nené (0 = provede se hned) |
 | `CHOICE_TIMEOUT_SECONDS` | `20` | Čas na volbu hráče (kterou kartu dát, kam vrátit koťátko, co vzít z odhazovacího balíčku) |
 | `DISCONNECTED_TURN_SECONDS` | `15` | Po kolika sekundách se za odpojeného hráče na tahu lízne automaticky |
+| `BOT_THINK_SECONDS` | `1.2` | Jak dlouho bot „přemýšlí“ před tahem, volbou nebo Nené (+ náhodně až o polovinu víc) |
 | `MAX_SPECTATORS_PER_LOBBY` | `10` | Max. počet diváků v jedné místnosti |
 | `MAX_WS_MESSAGE_SIZE` | `4096` | Max. velikost WebSocket zprávy v bajtech (tvrdý strop 16 KiB drží i uvicorn přes `--ws-max-size`) |
 | `TZ` | `Europe/Prague` | Časová zóna kontejneru |
@@ -256,6 +258,7 @@ web-exploding_kitten/
 │   ├── main.py                # FastAPI aplikace: stránky, chybové stránky, úlohy na pozadí, WebSocket endpoint
 │   ├── handlers.py            # Obsluha WebSocket zpráv (jedna funkce na typ zprávy)
 │   ├── game_flow.py           # Průběh hry: okno pro Nené, volby, časový limit, odchody hráčů
+│   ├── bots.py                # Boti: rozhodování (čisté funkce) a tahy z herního časovače
 │   ├── game_logic.py          # Pravidla hry (čistá logika bez sítě)
 │   ├── models.py              # Datové modely (Lobby, GameSession, Player, Card, RoomSettings)
 │   ├── messaging.py           # Odesílání zpráv a skládání stavu hry pro jednotlivé hráče
@@ -272,7 +275,7 @@ web-exploding_kitten/
 │       ├── version.json       # Verze aplikace RRRRMMDD.HHMM (mění se ručně)
 │       ├── cards/placeholder/ # Obrázky karet
 │       └── sounds/            # Zvukové soubory (mp3 + wav)
-├── tests/                     # pytest: herní logika, WebSocket API, bezpečnost
+├── tests/                     # pytest: herní logika, WebSocket API, bezpečnost, boti
 ├── generate_sounds.py         # Pomocný skript na placeholder zvuky
 ├── requirements.txt           # Python závislosti
 ├── requirements-dev.txt       # Závislosti pro testy
@@ -302,6 +305,7 @@ web-exploding_kitten/
 | `leave_room` | – | Odchod z místnosti |
 | `set_ready` | `ready` | Připravenost; hra začne, když jsou připraveni všichni (2–5) |
 | `update_settings` | `settings` | Pravidla místnosti (jen zakladatel, před hrou) |
+| `add_bot` / `remove_bot` | – / `player_id` | Přidání a odebrání bota (jen zakladatel, před hrou; zruší připravenost lidí) |
 | `play_card` | `card_id`, `target_player_id`? | Zahrání karty; Nené se hraje stejně |
 | `play_combo` | `card_ids`, `target_player_id`?, `named_type`? | Kombinace 2, 3 nebo 5 karet |
 | `draw_card` | – | Líznutí karty (konec tahu) |
@@ -317,7 +321,7 @@ web-exploding_kitten/
 | `game_state` | Celý stav hry pro daného hráče (vlastní ruka, veřejné informace, odpočty v `seconds_left`) |
 | `action_pending`, `nope_played`, `action_resolved` | Zahraná karta, Nené, vyhodnocení |
 | `see_future`, `card_received`, `card_lost`, `kitten_placed`, `card_drawn` | Soukromé zprávy jen pro dotčeného hráče |
-| `choice_resolved`, `auto_draw`, `player_died`, `exploding_kitten_defused`, `game_end` | Události hry |
+| `choice_resolved`, `player_drew`, `auto_draw`, `player_died`, `exploding_kitten_defused`, `game_end` | Události hry (`player_drew` = soupeř si lízl, bez karty) |
 | `player_disconnected`, `player_reconnected`, `player_left` | Výpadek, návrat a odchod hráče (`reason`: `left`, `timeout`, `disconnected`) |
 | `error` | Chyba; `code` `token_required` / `invalid_token` / `token_expired` = neplatná session (klient se odhlásí), `session_active` = hra je otevřená v jiném okně |
 

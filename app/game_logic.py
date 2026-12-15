@@ -155,11 +155,13 @@ def initialize_game(session: GameSession, rng: random.Random = random) -> None:
         player.hand = [deck.pop() for _ in range(7)] + [create_card(CardType.DEFUSE)]
         player.alive = True
         player.ready = False
+        player.bot_memory = {}
     deck += [create_card(CardType.EXPLODING_KITTEN)
              for _ in range(kitten_count(num_players, session.settings))]
     rng.shuffle(deck)
 
     session.draw_pile = deck
+    session.shuffle_count += 1
     session.discard_pile = []
     session.reverse_direction = False
     session.pending_action = None
@@ -373,6 +375,7 @@ def resolve_action(session: GameSession, now: float = 0.0, choice_seconds: float
             out["turn_ended"] = True
         elif ct == CardType.SHUFFLE:
             rng.shuffle(session.draw_pile)
+            session.shuffle_count += 1
         elif ct == CardType.SEE_FUTURE:
             top = session.draw_pile[:3]
             private(actor.player_id, {"type": "see_future",
@@ -459,6 +462,7 @@ def draw_card(session: GameSession, player: Optional[Player], now: float = 0.0,
         session.draw_pile = session.discard_pile
         session.discard_pile = []
         rng.shuffle(session.draw_pile)
+        session.shuffle_count += 1
 
     card = session.draw_pile.pop(0)
     if card.type == CardType.EXPLODING_KITTEN:

@@ -88,10 +88,15 @@ async def finish_if_over(lobby: Lobby) -> bool:
     return True
 
 
-async def _send_private(private: Dict[str, list]) -> None:
+async def _send_private(lobby: Lobby, private: Dict[str, list]) -> None:
+    from . import bots  # bots volá game_flow - import až tady kvůli cyklu
     for pid, messages in private.items():
+        player = lobby.session.get_player(pid)
         for msg in messages:
-            await send_to(pid, msg)
+            if player and player.is_bot:
+                bots.observe(lobby.session, player, msg)
+            else:
+                await send_to(pid, msg)
 
 
 def _touch(lobby: Lobby) -> None:
@@ -148,7 +153,7 @@ async def resolve_pending(lobby: Lobby, now: Optional[float] = None) -> None:
     if "next_player_id" in out["public"]:
         message["next_player_name"] = state.player_name(out["public"]["next_player_id"])
     await broadcast_to_lobby(lobby, message)
-    await _send_private(out["private"])
+    await _send_private(lobby, out["private"])
 
     current = s.get_player(s.current_player_id)
     if current and not current.alive:
@@ -195,6 +200,10 @@ async def draw(lobby: Lobby, player: Optional[Player], auto: bool = False) -> No
             on_player_disconnected(s, player.player_id, now)
     else:
         await send_to(player.player_id, {"type": "card_drawn", "card": result["card"].to_dict(), "auto": auto})
+        if not auto:
+            # Ostatním jen to, že si lízl (bez karty) - jinak není vidět, co se děje
+            await broadcast_to_lobby(lobby, {"type": "player_drew", "player_id": player.player_id,
+                                             "player_name": player.name})
         game_logic.end_turn(s)
         start_clock(s, now)
     await finish_if_over(lobby)
@@ -225,7 +234,7 @@ async def choose(lobby: Lobby, player: Optional[Player], data: Optional[dict], a
     if pc["kind"] == "five" and out.get("public", {}).get("card"):
         message["card"] = out["public"]["card"]
     await broadcast_to_lobby(lobby, message)
-    await _send_private(out.get("private", {}))
+    await _send_private(lobby, out.get("private", {}))
 
     if out.get("turn_ended"):
         start_clock(s, now)
@@ -239,6 +248,7 @@ async def choose(lobby: Lobby, player: Optional[Player], data: Optional[dict], a
 # Časovače (volá se pravidelně)
 # ---------------------------------------------------------------------------
 async def tick(now: Optional[float] = None) -> None:
+    from . import bots
     now = time.time() if now is None else now
     for lobby in list(state.lobbies.values()):
         s = lobby.session
@@ -258,6 +268,7 @@ async def tick(now: Optional[float] = None) -> None:
                     await draw(lobby, current, auto=True)
                 else:
                     s.turn_deadline = None
+            await bots.act(lobby, now)
         except Exception:
             logger.exception("Game tick failed for lobby %s", lobby.lobby_id)
 
@@ -291,7 +302,9 @@ def remove_member(lobby: Lobby, player_id: str) -> None:
                 resume_clock(s, now)
         s.players = [p for p in s.players if p.player_id != player_id]
     if lobby.owner_id == player_id:
-        lobby.owner_id = s.players[0].player_id if s.players else ""
+        # Zakladatelem se může stát jen člověk, ne bot
+        humans = [p for p in s.players if not p.is_bot]
+        lobby.owner_id = humans[0].player_id if humans else ""
 
 
 async def maybe_start_game(lobby: Lobby) -> bool:

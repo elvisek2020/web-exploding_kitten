@@ -66,6 +66,8 @@ CHOICE_TIMEOUT_SECONDS = _float("CHOICE_TIMEOUT_SECONDS", 20)
 # Odpojený hráč na tahu: po této době se za něj automaticky lízne
 DISCONNECTED_TURN_SECONDS = _float("DISCONNECTED_TURN_SECONDS", 15)
 GAME_TICK_SECONDS = 0.25
+# Bot "přemýšlí" tolik sekund (+ náhodně až o polovinu víc), než zahraje, lízne nebo vybere
+BOT_THINK_SECONDS = _float("BOT_THINK_SECONDS", 1.2)
 
 # WebSocket close kódy (klient podle nich pozná, zda se má znovu připojit)
 WS_CLOSE_CONNECTION_LOST = 4000

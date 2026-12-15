@@ -8,6 +8,9 @@ os.environ["LOG_LEVEL"] = "WARNING"
 # Bez časovačů a okna pro Nené - testy, které je potřebují, si je zapnou
 os.environ["TURN_TIMEOUT_SECONDS"] = "0"
 os.environ["NOPE_WINDOW_SECONDS"] = "0"
+# Boti v reálném čase "přemýšlí" hodinu, takže je časovač na pozadí nerozhýbe;
+# testy je posunou ručně (bot_step)
+os.environ["BOT_THINK_SECONDS"] = "3600"
 
 import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402

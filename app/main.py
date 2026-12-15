@@ -160,7 +160,7 @@ async def health_check():
         "status": "ok",
         "version": APP_VERSION,
         "lobbies": len(state.lobbies),
-        "players": len(state.player_registry),
+        "players": sum(1 for info in state.player_registry.values() if not info.get("is_bot")),
         "connections": len(state.connected_clients),
     })
 

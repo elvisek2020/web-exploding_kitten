@@ -74,6 +74,7 @@ def can_start(lobby: Lobby) -> bool:
     players = lobby.session.players
     return (lobby.session.status == GameStatus.WAITING
             and 2 <= len(players) <= config.MAX_PLAYERS_PER_LOBBY
+            and any(not p.is_bot for p in players)
             and all(p.ready for p in players))
 
 
@@ -98,6 +99,7 @@ def room_state(lobby: Lobby, viewer_id: Optional[str] = None, now: Optional[floa
         "owner_id": lobby.owner_id,
         "settings": lobby.session.settings.to_dict(),
         "players": [player_view(viewer_id, p, now) for p in lobby.session.players],
+        "max_players": config.MAX_PLAYERS_PER_LOBBY,
         "spectators": [{"player_id": pid, "name": state.player_name(pid)} for pid in lobby.spectators],
         "can_start": can_start(lobby),
     }

@@ -121,5 +121,12 @@ def run_timers(client, seconds_ahead: float = 1000.0) -> None:
     client.portal.call(game_flow.tick, time.time() + seconds_ahead)
 
 
+def bot_step(client) -> None:
+    """Jeden krok botů: časovač se posune daleko za dobu jejich "přemýšlení"
+    (první volání bota naplánuje, druhé ho nechá zahrát)."""
+    run_timers(client, 100_000)
+    run_timers(client, 200_000)
+
+
 def card(card_type: CardType, card_id: str):
     return create_card(card_type, card_id)

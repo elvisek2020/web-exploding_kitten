@@ -392,6 +392,11 @@ function handleMessage(m) {
             logEvent('private', '🃏', 'Líznutá karta: ', { card: m.card.type, title: m.card.title });
             return;
 
+        case 'player_drew':
+            // Vlastní líznutí už ukazuje card_drawn (i s kartou)
+            if (m.player_id !== playerId) logEvent('other', '🃏', { player: m.player_name }, ' si líznul(a) kartu');
+            return;
+
         case 'player_died':
             if (m.player_id === playerId) logEvent('danger', '💥', 'Vybuchuješ – pro tebe hra končí');
             else logEvent('danger', '💥', { player: m.player_name }, ' vybuchuje a vypadává ze hry');
@@ -827,6 +832,8 @@ function renderRoomSettings(room) {
 }
 
 function updateLobby(room) {
+    // Boty přidává a odebírá zakladatel, dokud se nehraje
+    const canManageBots = room.owner_id === playerId && room.status === 'waiting';
     const list = document.getElementById('players-list');
     if (list) {
         list.innerHTML = '';
@@ -836,14 +843,20 @@ function updateLobby(room) {
             div.dataset.playerId = player.player_id;
             const owner = player.player_id === room.owner_id ? ' <span title="Zakladatel místnosti">👑</span>' : '';
             const me = player.player_id === playerId ? ' <span class="me-tag">(ty)</span>' : '';
+            const bot = player.is_bot ? ' <span class="bot-tag" title="Hraje za něj počítač">🤖 bot</span>' : '';
             let status = player.ready ? '✓ Připraven' : 'Čeká…';
             if (room.status !== 'waiting') status = player.alive !== false ? 'Ve hře' : 'Vypadl';
             if (player.connected === false) status = `📴 Odpojen(a)${reconnectBadge(player.player_id)}`;
-            div.innerHTML = `<div class="player-item-left"><span class="player-name">${escapeHtml(player.name)}</span>${owner}${me}</div>
-                <span class="ready-status">${status}</span>`;
+            const removeBot = player.is_bot && canManageBots
+                ? `<button type="button" class="remove-bot-btn" data-remove-bot="${escapeHtml(player.player_id)}"
+                       title="Odebrat bota" aria-label="Odebrat bota ${escapeHtml(player.name)}">✕</button>`
+                : '';
+            div.innerHTML = `<div class="player-item-left"><span class="player-name">${escapeHtml(player.name)}</span>${owner}${me}${bot}</div>
+                <span class="ready-status">${status}</span>${removeBot}`;
             list.appendChild(div);
         });
     }
+    toggle('add-bot-btn', canManageBots && room.players.length < (room.max_players || 5));
 
     const spectators = room.spectators || [];
     setText('spectators-line', spectators.length ? `👀 Diváci: ${spectators.map(s => s.name).join(', ')}` : '');
@@ -870,7 +883,9 @@ function updateLobby(room) {
             status.textContent = 'Všichni jsou připraveni! Hra začíná…';
             status.classList.add('ok');
         } else if (room.players.length < 2) {
-            status.textContent = 'Čekáme na další hráče – pošli jim pozvánku 🔗';
+            status.textContent = canManageBots
+                ? 'Čekáme na další hráče – pošli jim pozvánku 🔗, nebo přidej bota 🤖'
+                : 'Čekáme na další hráče – pošli jim pozvánku 🔗';
         } else {
             status.textContent = `Čekáme, až budou všichni připraveni (${room.players.filter(p => p.ready).length}/${room.players.length})`;
         }
@@ -948,7 +963,7 @@ function renderPlayers(state) {
         else if (player.player_id === chooser) status = '<div class="player-status choosing">🤔 Vybírá…</div>';
         else if (player.player_id === state.winner_id) status = '<div class="player-status winner">🏆 Vítězství</div>';
         div.innerHTML = `
-            <div class="player-name">${escapeHtml(player.name)}${owner}${player.player_id === playerId ? ' <span class="me-tag">(ty)</span>' : ''}</div>
+            <div class="player-name">${escapeHtml(player.name)}${owner}${player.is_bot ? ' <span class="bot-tag" title="Bot">🤖</span>' : ''}${player.player_id === playerId ? ' <span class="me-tag">(ty)</span>' : ''}</div>
             ${turnsText}
             <div class="hand-size">🃏 ${player.hand_size}</div>
             ${status}`;
@@ -1414,6 +1429,11 @@ function initButtons() {
     on('leave-btn', () => send({ type: 'leave_room' }));
     on('leave-room-btn', () => send({ type: 'leave_room' }));
     on('invite-btn', copyInvite);
+    on('add-bot-btn', () => send({ type: 'add_bot' }));
+    document.getElementById('players-list')?.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-remove-bot]');
+        if (btn) send({ type: 'remove_bot', player_id: btn.dataset.removeBot });
+    });
     document.querySelectorAll('[data-setting]').forEach(input => {
         input.addEventListener('change', () => {
             const key = input.dataset.setting;

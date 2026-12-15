@@ -7,7 +7,7 @@ from typing import Awaitable, Callable, Dict, Optional
 
 from fastapi import WebSocket
 
-from . import config, connections, game_flow, state
+from . import bots, config, connections, game_flow, state
 from .messaging import (broadcast_lobby_list, broadcast_to_lobby, send_game_state,
                         send_lobby_list_to, send_room_state, send_to)
 from .models import TURN_TIME_OPTIONS, CardType, GameStatus, Lobby, Player, RoomSettings
@@ -315,9 +315,9 @@ async def handle_update_settings(conn: Conn, data: dict):
     if not isinstance(settings, dict):
         raise ClientError("Neplatné nastavení")
     lobby.session.settings.update(settings)
-    # Po změně pravidel musí všichni znovu potvrdit připravenost
+    # Po změně pravidel musí všichni (lidé) znovu potvrdit připravenost
     for p in lobby.session.players:
-        p.ready = False
+        p.ready = p.is_bot
     _touch(lobby)
     await send_room_state(lobby)
 
@@ -331,7 +331,7 @@ async def handle_restart_game(conn: Conn, data: dict):
     logger.info("Game restart in lobby %s by %s", lobby.lobby_id, conn.player_id)
     s.status = GameStatus.WAITING
     for p in s.players:
-        p.ready = False
+        p.ready = p.is_bot  # boti jsou připravení vždy
         p.alive = True
         p.hand = []
     s.draw_pile = []
@@ -349,8 +349,49 @@ async def handle_restart_game(conn: Conn, data: dict):
         pid = lobby.spectators.pop(0)
         if pid in state.player_registry:
             s.players.append(_new_player(pid))
-    if not lobby.owner_id and s.players:
-        lobby.owner_id = s.players[0].player_id
+    humans = [p for p in s.players if not p.is_bot]
+    if not lobby.owner_id and humans:
+        lobby.owner_id = humans[0].player_id
+    await send_room_state(lobby)
+    await broadcast_lobby_list()
+
+
+def _owner_lobby_waiting(conn: Conn) -> Lobby:
+    lobby = _lobby(conn)
+    if conn.player_id != lobby.owner_id:
+        raise ClientError("Boty může přidávat a odebírat jen zakladatel místnosti")
+    if lobby.session.status != GameStatus.WAITING:
+        raise ClientError("Během hry nelze měnit hráče")
+    return lobby
+
+
+def _players_changed(lobby: Lobby) -> None:
+    """Změna sestavy: lidé znovu potvrdí připravenost (jinak by se hra mohla
+    spustit hned po přidání vždy připraveného bota)."""
+    for p in lobby.session.players:
+        p.ready = p.is_bot
+    _touch(lobby)
+
+
+async def handle_add_bot(conn: Conn, data: dict):
+    lobby = _owner_lobby_waiting(conn)
+    if len(lobby.session.players) >= config.MAX_PLAYERS_PER_LOBBY:
+        raise ClientError(f"Místnost je plná (max {config.MAX_PLAYERS_PER_LOBBY})")
+    bots.add_bot(lobby)
+    _players_changed(lobby)
+    await send_room_state(lobby)
+    await broadcast_lobby_list()
+
+
+async def handle_remove_bot(conn: Conn, data: dict):
+    lobby = _owner_lobby_waiting(conn)
+    target_id = str_field(data, "player_id")
+    target = lobby.session.get_player(target_id) if target_id else None
+    if not target or not target.is_bot:
+        raise ClientError("Bot nenalezen")
+    lobby.session.players.remove(target)
+    state.drop_registration(target.player_id)
+    _players_changed(lobby)
     await send_room_state(lobby)
     await broadcast_lobby_list()
 
@@ -459,7 +500,8 @@ async def handle_delete_lobby(conn: Conn, data: dict):
     lobby = state.lobbies.get(lobby_id) if lobby_id else None
     if not lobby:
         raise ClientError("Místnost neexistuje")
-    for pid in lobby.member_ids():
+    bots.release(lobby)
+    for pid in lobby.human_ids():
         pinfo = state.player_registry.get(pid)
         if pinfo:
             pinfo["lobby_id"] = None
@@ -481,6 +523,8 @@ HANDLERS: Dict[str, Handler] = {
     "leave_room": handle_leave_room,
     "set_ready": handle_set_ready,
     "update_settings": handle_update_settings,
+    "add_bot": handle_add_bot,
+    "remove_bot": handle_remove_bot,
     "restart_game": handle_restart_game,
     "play_card": handle_play_card,
     "play_combo": handle_play_combo,

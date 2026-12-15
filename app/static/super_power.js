@@ -12,7 +12,7 @@ window.onRoomRendered = function (room) {
     if (!isAdmin()) return;
     document.querySelectorAll('#players-list .player-item').forEach(item => {
         const p = room.players.find(x => x.player_id === item.dataset.playerId);
-        if (!p || p.player_id === playerId || p.is_super_power || item.querySelector('.remove-player-btn')) return;
+        if (!p || p.player_id === playerId || p.is_super_power || item.querySelector('.remove-player-btn, .remove-bot-btn')) return;
         const btn = document.createElement('button');
         btn.className = 'remove-player-btn btn-secondary';
         btn.type = 'button';

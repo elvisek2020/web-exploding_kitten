@@ -71,6 +71,9 @@ class Player:
     ready: bool = False
     is_super_power: bool = False
     connected: bool = True
+    is_bot: bool = False
+    # Co bot ví z vlastních karet Pohlédni do budoucnosti (klientům se neposílá)
+    bot_memory: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self, hide_hand: bool = False, reveal_admin: bool = False) -> Dict[str, Any]:
         result = {
@@ -82,6 +85,7 @@ class Player:
             # Příznak admina vidí jen hráč sám o sobě, případně jiný admin
             "is_super_power": self.is_super_power if reveal_admin else False,
             "connected": self.connected,
+            "is_bot": self.is_bot,
         }
         if not hide_hand:
             # Výbušné koťátko se v ruce nikdy nezobrazuje
@@ -138,6 +142,9 @@ class GameSession:
     turn_paused_remaining: Optional[float] = None
     action_seq: int = 0
     winner_id: Optional[str] = None
+    # Kolikrát se balíček zamíchal (veřejné) - bot podle toho pozná, že už neplatí,
+    # co viděl kartou Pohlédni do budoucnosti
+    shuffle_count: int = 0
 
     def get_player(self, player_id: Optional[str]) -> Optional[Player]:
         for player in self.players:
@@ -181,3 +188,7 @@ class Lobby:
 
     def member_ids(self) -> List[str]:
         return [p.player_id for p in self.session.players] + list(self.spectators)
+
+    def human_ids(self) -> List[str]:
+        """Lidé v místnosti (hráči i diváci) - bez botů místnost zaniká."""
+        return [p.player_id for p in self.session.players if not p.is_bot] + list(self.spectators)

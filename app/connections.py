@@ -3,7 +3,7 @@ import asyncio
 import logging
 import time
 
-from . import config, game_flow, state
+from . import bots, config, game_flow, state
 from .messaging import broadcast_lobby_list, broadcast_to_lobby, send_game_state, send_room_state
 from .models import GameStatus
 
@@ -18,13 +18,17 @@ async def leave_lobby(player_id: str, reason: str = "left") -> None:
     info = state.player_registry.get(player_id)
     if info:
         info["lobby_id"] = None
+        if info.get("is_bot"):
+            state.drop_registration(player_id)  # bot mimo místnost neexistuje
     if not lobby:
         return
     player = lobby.session.get_player(player_id)
     game_flow.remove_member(lobby, player_id)
-    if not lobby.session.players and not lobby.spectators:
+    if not lobby.human_ids():
+        # Odešel poslední člověk - boti sami nehrají, místnost zaniká
+        bots.release(lobby)
         state.lobbies.pop(lobby.lobby_id, None)
-        logger.info("Lobby %s deleted (empty)", lobby.lobby_id)
+        logger.info("Lobby %s deleted (no humans left)", lobby.lobby_id)
         await broadcast_lobby_list()
         return
     if player and lobby.session.status != GameStatus.WAITING and reason != "removed":
@@ -127,13 +131,14 @@ async def cleanup_lobbies() -> None:
         await asyncio.sleep(30)
         now = time.time()
         to_delete = [lid for lid, lobby in list(state.lobbies.items())
-                     if (not lobby.member_ids() and now - lobby.created_at > 60)
+                     if (not lobby.human_ids() and now - lobby.created_at > 60)
                      or now - lobby.last_activity > config.LOBBY_INACTIVITY_TIMEOUT]
         for lid in to_delete:
             lobby = state.lobbies.pop(lid, None)
             if not lobby:
                 continue
-            for pid in lobby.member_ids():
+            bots.release(lobby)
+            for pid in lobby.human_ids():
                 info = state.player_registry.get(pid)
                 if info:
                     info["lobby_id"] = None
