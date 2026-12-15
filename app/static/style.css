@@ -2353,6 +2353,16 @@ button.favor-player-item {
     flex-wrap: wrap;
 }
 
+/* Tlačítka administrace vedle sebe (jinak má .btn-secondary šířku 100 %) */
+.super-power-actions > button {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 140px;
+    margin-top: 0;
+}
+
+.super-power-box { margin-top: 15px; }
+
 /* Méně pohybu pro citlivé uživatele */
 @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
